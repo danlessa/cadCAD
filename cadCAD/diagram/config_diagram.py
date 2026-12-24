@@ -1,6 +1,7 @@
 from graphviz import Digraph
 import inspect
 import re
+from typing import Any, Callable, Dict
 
 
 ### Inspect functions
@@ -45,9 +46,9 @@ def extract_vars_from_source(source: str, var_id: str) -> set:
     return state_vars
 
 
-def extract_keys(f: callable) -> dict:
+def extract_keys(f: Callable) -> dict:
     """
-
+    Keys of the state variables and of the parameters that a function reads.
     """
     src = inspect.getsource(f)
     params = inspect.signature(f)
@@ -67,9 +68,7 @@ def relate_psub(psub: dict) -> dict:
     containing all unique parameters and state variables for the PSUB,
     and 'map' for doing an more detailed map.
     """
-    psub_relation = {"map": {}, "params": set(), "state": set()}
-    unique_params = set()
-    unique_vars = set()
+    psub_relation: Dict[str, Any] = {"map": {}, "params": set(), "state": set()}
     keys = ["policies", "variables"]
     for key in keys:
         type_functions = psub.get(key, {})
@@ -151,14 +150,6 @@ def generate_psub_graph(i: int):
     return psub_graph
 
 
-def relate_params(graph: Digraph, params, i, origin=-1) -> Digraph:
-    for param in params:
-        dst = "param_{}_{}".format(param, i)
-        src = "param_{}_{}".format(param, origin)
-        graph.edge(src, dst)
-    return graph
-
-
 def generate_policies_cluster(policies: dict, i: int, psub_graph) -> Digraph:
     policy_graph = Digraph("cluster_policy_{}".format(i))
     policy_graph.attr(label="Policies")
@@ -220,15 +211,6 @@ def generate_sufs_cluster(sufs: dict, i: int, psub_graph, agg=False) -> Digraph:
     return psub_graph.subgraph(suf_graph)
 
 
-def relate_params_to_sufs(graph, sufs, i) -> Digraph:
-    for key, value in sufs.items():
-        dst = "suf_{}_{}".format(key, i)
-        for param in value:
-            src = "param_{}_{}".format(param, i)
-            graph.edge(src, dst)
-    return graph
-
-
 def diagram(initial_state, params, psubs):
     """
     Generates an diagram for an cadCAD configuration object.
@@ -245,7 +227,6 @@ def diagram(initial_state, params, psubs):
         psub_vars = {k: initial_state.get(k, None) for k in psub_vars}
         psub_graph.subgraph(generate_params_cluster(psub_params, i_psub))
         psub_graph.subgraph(generate_variables_cluster(psub_vars, i_psub))
-        # psub_graph = relate_params(psub_graph, psub_params, i)
 
         # Policies
         policies = psub.get("policies", {})
