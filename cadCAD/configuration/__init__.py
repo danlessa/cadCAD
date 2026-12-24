@@ -1,6 +1,6 @@
 from typing import Dict, Callable, List, Tuple
 from pandas.core.frame import DataFrame # type: ignore
-from datetime import datetime
+from datetime import datetime, timezone
 from collections import deque
 from copy import deepcopy
 import pandas as pd # type: ignore
@@ -45,7 +45,7 @@ class Configuration():
 
 class Experiment(object):
     def __init__(self):
-        self.exp_creation_ts = str(datetime.utcnow())
+        self.exp_creation_ts = str(datetime.now(timezone.utc).replace(tzinfo=None))
         self.configs = []
         self.sys_configs = []
 
@@ -232,12 +232,17 @@ class Processor:
             return pd.DataFrame({'empty': []})
 
     def generate_config(self, initial_state, partial_state_updates, exo_proc
-                       ) -> List[tuple[list[callable], List[callable]]]:
+                       ) -> List[tuple[list[tuple], List[callable]]]:
+        """
+        The State Update Functions and the policies of each block. The former
+        have the variable that each one is assigned to, which is None on the
+        exogenous states.
+        """
 
         def no_update_handler(bdf, sdf):
             if (bdf.empty == False) and (sdf.empty == True):
                 bdf_values = bdf.values.tolist()
-                sdf_values = [[self.no_state_identity] * len(bdf_values) for m in range(len(partial_state_updates))]
+                sdf_values = [[] for m in range(len(partial_state_updates))]
                 return sdf_values, bdf_values
             elif (bdf.empty == True) and (sdf.empty == False):
                 sdf_values = sdf.values.tolist()
@@ -249,10 +254,7 @@ class Processor:
                 return sdf_values, bdf_values
 
         def only_ep_handler(state_dict):
-            sdf_functions = [
-                lambda var_dict, sub_step, sL, s, _input, **kwargs: (k, v) for k, v in zip(state_dict.keys(), state_dict.values())
-            ]
-            sdf_values = [sdf_functions]
+            sdf_values = [[self.state_identity(k) for k in state_dict]]
             bdf_values = [[self.p_identity] * len(sdf_values)]
             return sdf_values, bdf_values
 
@@ -263,9 +265,12 @@ class Processor:
             bdf = self.create_matrix_field(partial_state_updates, 'policies')
             sdf = self.create_matrix_field(partial_state_updates, 'variables')
             sdf_values, bdf_values = no_update_handler(bdf, sdf)
+            variables = list(sdf.columns)
             zipped_list = list(zip(sdf_values, bdf_values))
         else:
             sdf_values, bdf_values = only_ep_handler(initial_state)
+            variables = list(initial_state)
             zipped_list = list(zip(sdf_values, bdf_values))
 
-        return list(map(lambda x: (x[0] + exo_proc, x[1]), zipped_list))
+        exogenous = [(None, f) for f in exo_proc]
+        return [(list(zip(variables, sufs)) + exogenous, policies) for sufs, policies in zipped_list]

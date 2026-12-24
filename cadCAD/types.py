@@ -8,6 +8,7 @@ Substep = int
 StateHistory = List[List[State]]
 PolicyOutput = Dict[str, object]
 StateVariable = object
+StateUpdateTuple = Tuple[str, StateVariable]
 
 PolicyFunction = Callable[[Parameters, Substep, StateHistory, State], PolicyOutput]
 StateUpdateFunction = Callable[[Parameters, Substep, StateHistory, State, PolicyOutput], Tuple[str, StateVariable]]

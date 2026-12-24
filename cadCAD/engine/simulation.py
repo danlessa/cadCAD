@@ -1,9 +1,12 @@
-from typing import Any, Callable, Dict, List, Tuple
+import warnings
+from collections.abc import Mapping
+from reprlib import repr as short_repr
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from copy import deepcopy, copy
 from functools import reduce
 from funcy import curry # type: ignore
 
-from cadCAD.utils import flatten
+from cadCAD.utils import flatten, function_name, with_additional_objs
 from cadCAD.engine.utils import engine_exception
 from cadCAD.types import *
 
@@ -12,17 +15,20 @@ id_exception: callable = curry(engine_exception)(KeyError)(KeyError)(None)
 Aggregator = Callable[[object, object], object]
 
 
-def policy_scope_tuner(args: tuple,
-                       additional_objs: object,
-                       f: PolicyFunction) -> dict:
-    """
-    Execute cadCAD policy function.
-    """
-    (sweep_dict, sub_step, sL, s) = args
-    if additional_objs is None:
-        return f(sweep_dict, sub_step, sL, s)
-    else:
-        return f(sweep_dict, sub_step, sL, s, additional_objs)
+def split_engine_options(additional_objs: Any) -> Tuple[bool, Any]:
+    """Separate the options of the engine from the objects that are meant for the model."""
+    if not isinstance(additional_objs, dict) or 'deepcopy_off' not in additional_objs:
+        return False, additional_objs
+    model_objs = {k: v for k, v in additional_objs.items() if k != 'deepcopy_off'}
+    return bool(additional_objs['deepcopy_off']), model_objs or None
+
+
+def state_update(suf: StateUpdateFunction, update: object) -> Tuple[str, Any]:
+    if not isinstance(update, (tuple, list)) or len(update) != 2:
+        raise ValueError(
+            f"The State Update Function {function_name(suf)} must return a (variable, value) tuple, "
+            f"but it returned {short_repr(update)}")
+    return update[0], update[1]
 
 
 def compose(init_reduction_funct: Aggregator,
@@ -53,6 +59,20 @@ class Executor:
         self.policy_ops = policy_ops
         self.state_update_exception = state_update_exception
         self.policy_update_exception = policy_update_exception
+        self.warnings: Set[str] = set()
+
+    def warn_unexpected_variable(self, name: Optional[str], suf: StateUpdateFunction, variable: str,
+                                 is_known: bool) -> None:
+        message = f"The State Update Function {function_name(suf)} "
+        if name is not None and variable != name:
+            message += f"is assigned to {name!r} on its block, but it updates {variable!r}"
+        else:
+            message += f"updates {variable!r}"
+        if not is_known:
+            message += ", which is not in the initial state"
+        if message not in self.warnings:
+            self.warnings.add(message)
+            warnings.warn(message)
 
     def get_policy_input(
         self,
@@ -60,8 +80,7 @@ class Executor:
         sub_step: int,
         sL: List[dict[str, object]],
         s: Dict[str, object],
-        funcs: List[callable],
-        additional_objs
+        funcs: List[Tuple[callable, callable]]
     ) -> Dict[str, object]:
         """
         Retrieves the Policy Input for usage on State Update Functions
@@ -71,16 +90,20 @@ class Executor:
             sub_step - Execution order in regards to PSUBs
             sL - History of the variables state
             s - Current variables state
-            funcs - list of cadCAD Policies to be executed
+            funcs - list of cadCAD Policies to be executed, and how to call each one
         """
 
         ops = self.policy_ops
 
-        args = (sweep_dict, sub_step, sL, s)
-        def execute_policy(f: PolicyFunction) -> dict:
-            return policy_scope_tuner(args, additional_objs, f)
+        def execute_policy(f: PolicyFunction, call: PolicyFunction) -> dict:
+            output = call(sweep_dict, sub_step, sL, s)
+            if not isinstance(output, Mapping):
+                raise TypeError(
+                    f"The policy {function_name(f)} must return a dictionary of signals, "
+                    f"but it returned {short_repr(output)}")
+            return output
 
-        col_results: List[PolicyOutput] = map(execute_policy, funcs)
+        col_results: List[PolicyOutput] = [execute_policy(f, call) for f, call in funcs]
         # Create a nested dict containing all results combination
         # new_dict[policy_input][policy_ordinal] = policy_input_value
         new_dict: dict = {}
@@ -118,12 +141,11 @@ class Executor:
     ) -> Dict[str, object]:
 
         def env_composition(target_field, state_dict, target_value):
-            function_type = type(lambda x: x)
             env_update = env_processes[target_field]
             if isinstance(env_update, list):
                 for f in env_update:
                     target_value = f(sweep_dict, target_value)
-            elif isinstance(env_update, function_type):
+            elif callable(env_update):
                 target_value = env_update(state_dict, sweep_dict, target_value)
             else:
                 target_value = env_update
@@ -155,34 +177,14 @@ class Executor:
         env_processes: EnvProcesses,
         time_step: int,
         run: int,
-        additional_objs
+        deepcopy_off: bool
     ) -> List[dict[str, object]]:
 
-        if type(additional_objs) == dict:
-            if additional_objs.get('deepcopy_off', False) == True:
-                last_in_obj = copy(sL[-1])
-                if len(additional_objs) == 1:
-                    additional_objs = None 
-                    # XXX: drop the additional objects if only used for deepcopy
-                    # toggling.
-            else:
-                last_in_obj = deepcopy(sL[-1])
-        else:
-            last_in_obj = deepcopy(sL[-1])
-            
-        _input: Dict[str, Any] = self.policy_update_exception(
-            self.get_policy_input(sweep_dict, sub_step, sH, last_in_obj, policy_funcs, additional_objs)
-        )
+        last_in_obj = copy(sL[-1]) if deepcopy_off else deepcopy(sL[-1])
 
-        def generate_record(state_funcs):
-            def state_scope_tuner(f):
-                lenf = f.__code__.co_argcount
-                if lenf == 5:
-                    return self.state_update_exception(f(sweep_dict, sub_step, sH, last_in_obj, _input))
-                elif lenf == 6:
-                    return self.state_update_exception(f(sweep_dict, sub_step, sH, last_in_obj, _input, additional_objs))
-            for f in state_funcs:
-                yield state_scope_tuner(f)
+        _input: Dict[str, Any] = self.policy_update_exception(
+            self.get_policy_input(sweep_dict, sub_step, sH, last_in_obj, policy_funcs)
+        )
 
         def transfer_missing_fields(source, destination):
             for k in source:
@@ -191,11 +193,13 @@ class Executor:
             del source  
             return destination
 
-        try:
-            new_state_vars = dict(generate_record(state_funcs))
-        except (ValueError, TypeError):
-            raise ValueError("There is a State Update Function which is not returning an proper tuple")
-
+        new_state_vars: Dict[str, Any] = {}
+        for name, f, call in state_funcs:
+            variable, value = state_update(
+                f, self.state_update_exception(call(sweep_dict, sub_step, sH, last_in_obj, _input)))
+            if variable not in last_in_obj or (name is not None and variable != name):
+                self.warn_unexpected_variable(name, f, variable, variable in last_in_obj)
+            new_state_vars[variable] = value
 
         last_in_copy: Dict[str, Any] = transfer_missing_fields(last_in_obj, new_state_vars)
         last_in_copy: Dict[str, Any] = self.apply_env_proc(sweep_dict, env_processes, last_in_copy)
@@ -215,7 +219,7 @@ class Executor:
         env_processes: Dict[str, callable],
         time_step: int,
         run: int,
-        additional_objs
+        deepcopy_off: bool
     ) -> List[dict[str, object]]:
 
         sub_step = 0
@@ -233,7 +237,7 @@ class Executor:
         for [s_conf, p_conf] in configs:
             states_list: List[dict[str, object]] = self.partial_state_update(
                 sweep_dict, sub_step, states_list, simulation_list, s_conf, p_conf, env_processes, time_step, run,
-                additional_objs
+                deepcopy_off
             )
             sub_step += 1
 
@@ -250,14 +254,14 @@ class Executor:
         env_processes: Dict[str, callable],
         time_seq: range,
         run: int,
-        additional_objs
+        deepcopy_off: bool
     ) -> List[list[dict[str, object]]]:
         time_seq: List[int] = [x + 1 for x in time_seq]
         simulation_list: List[list[dict[str, object]]] = [states_list]
 
         for time_step in time_seq:
             pipe_run: List[dict[str, object]] = self.state_update_pipeline(
-                sweep_dict, simulation_list, configs, env_processes, time_step, run, additional_objs
+                sweep_dict, simulation_list, configs, env_processes, time_step, run, deepcopy_off
             )
             _, *pipe_run = pipe_run
             simulation_list.append(pipe_run)
@@ -282,6 +286,16 @@ class Executor:
         run += 1
         subset_window.appendleft(subset_id)
 
+        # A function gets the additional objects only if it has an argument for them
+        deepcopy_off, model_objs = split_engine_options(additional_objs)
+        configs = [
+            (
+                [(name, f, with_additional_objs(f, 5, model_objs)) for name, f in state_funcs],
+                [(f, with_additional_objs(f, 4, model_objs)) for f in policy_funcs]
+            )
+            for state_funcs, policy_funcs in configs
+        ]
+
         def execute_run(sweep_dict, states_list, configs, env_processes, time_seq, _run) -> List[dict[str, object]]:
             def generate_init_sys_metrics(genesis_states_list, sim_id, _subset_id, _run, _subset_window):
                 for D in genesis_states_list:
@@ -296,7 +310,7 @@ class Executor:
             )
 
             first_timestep_per_run: List[dict[str, object]] = self.run_pipeline(
-                sweep_dict, states_list_copy, configs, env_processes, time_seq, run, additional_objs
+                sweep_dict, states_list_copy, configs, env_processes, time_seq, run, deepcopy_off
             )
             del states_list_copy
 

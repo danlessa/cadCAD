@@ -1,13 +1,14 @@
 import pandas as pd # type: ignore
+from copy import copy
 from datetime import datetime, timedelta
 from collections import Counter
 from functools import reduce
 from funcy import curry # type: ignore
 from cadCAD.types import *
-from typing import Union, Dict, List
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Union
 
 from cadCAD.configuration.utils.depreciationHandler import sanitize_partial_state_updates
-from cadCAD.utils import dict_filter, contains_type, flatten_tabulated_dict, tabulate_dict
+from cadCAD.utils import contains_type, dict_filter, name_after, with_additional_objs
 
 
 class TensorFieldReport:
@@ -36,9 +37,13 @@ def configs_as_spec(configs):
     del IDed_configs
     counted_IDs_configs = list(zip(sim_id_counts, selected_IDed_configs.values()))
     del sim_id_counts, selected_IDed_configs
+    # The configurations of the user are not modified
+    specs = []
     for runs, config in counted_IDs_configs:
-        config.sim_config['N'] = runs
-    return counted_IDs_configs
+        spec = copy(config)
+        spec.sim_config = {**config.sim_config, 'N': runs}
+        specs.append((runs, spec))
+    return specs
 
 
 def configs_as_objs(configs):
@@ -96,15 +101,16 @@ def ep_time_step(s_condition, dt_str, fromat_str='%Y-%m-%d %H:%M:%S', _timedelta
         return dt_str
 
 
-def exo_update_per_ts(ep):
-    # @curried
-    def ep_decorator(f, y, var_dict, sub_step, sL, s, _input,  **kwargs):
-        if s['substep'] + 1 == 1:
-            return f(var_dict, sub_step, sL, s, _input,  **kwargs)
-        else:
-            return y, s[y]
+def exo_update_per_ts(exogenous_states: Mapping[str, StateUpdateFunction]) -> Dict[str, StateUpdateFunction]:
+    """Make each function run on the first substep of a timestep, and keep the variable as it is on the others."""
+    def once_per_timestep(variable: str, f: Callable) -> Callable:
+        def update(params, substep, state_history, state, signals, additional_objs=None):
+            if substep > 1:
+                return variable, state[variable]
+            return with_additional_objs(f, 5, additional_objs)(params, substep, state_history, state, signals)
+        return name_after(f, update)
 
-    return {es: ep_decorator(f, es) for es, f in ep.items()} # type: ignore
+    return {variable: once_per_timestep(variable, f) for variable, f in exogenous_states.items()}
 
 
 def trigger_condition(s, pre_conditions, cond_opp):
@@ -112,32 +118,17 @@ def trigger_condition(s, pre_conditions, cond_opp):
     return reduce(cond_opp, condition_bools)
 
 
-def apply_state_condition(pre_conditions, cond_opp, y, f, _g, step, sL, s, _input, **kwargs):
-    def state_scope_tuner(f):
-        lenf = f.__code__.co_argcount
-        if lenf == 5:
-            return f(_g, step, sL, s, _input)
-        elif lenf == 6:
-            return f(_g, step, sL, s, _input, **kwargs)
-
-    if trigger_condition(s, pre_conditions, cond_opp):
-        return state_scope_tuner(f)
-    else:
-        return y, s[y]
+def var_trigger(y: str, f: Callable, pre_conditions: Mapping[str, Iterable], cond_op: Callable) -> StateUpdateFunction:
+    """Update the variable `y` with `f` only when the state meets the conditions."""
+    def update(params, substep, state_history, state, signals, additional_objs=None):
+        if not trigger_condition(state, pre_conditions, cond_op):
+            return y, state[y]
+        return with_additional_objs(f, 5, additional_objs)(params, substep, state_history, state, signals)
+    return name_after(f, update)
 
 
-def var_trigger(y, f, pre_conditions, cond_op):
-    return lambda _g, step, sL, s, _input, **kwargs: \
-        apply_state_condition(pre_conditions, cond_op, y, f, _g, step, sL, s, _input, **kwargs)
-
-
-def var_substep_trigger(substeps):
-    def trigger(end_substep, y, f):
-        pre_conditions = {'substep': substeps}
-        cond_opp = lambda a, b: a and b
-        return var_trigger(y, f, pre_conditions, cond_opp)
-
-    return lambda y, f: curry(trigger)(substeps)(y)(f)
+def var_substep_trigger(substeps: Iterable[int]) -> Callable[[str, Callable], StateUpdateFunction]:
+    return lambda y, f: var_trigger(y, f, {'substep': substeps}, lambda a, b: a and b)
 
 
 def env_trigger(end_substep):
@@ -161,41 +152,45 @@ def env_trigger(end_substep):
         curry(trigger)(end_substep)(trigger_field)(trigger_vals)(funct_list)
 
 
-def config_sim(config_dict: ConfigurationDict):
+def config_sim(config_dict: ConfigurationDict) -> Union[ConfigurationDict, List[ConfigurationDict]]:
+    """
+    Validate a simulation configuration, and expand its parameter sweep.
 
-    if "N" in config_dict:
-        if config_dict["N"] <= 0:
-            raise ValueError("'N' must be > 0")
-        else:
-            pass
-    else:
+    The parameters (`M`) that are lists are swept together, and so they must
+    have either the same length or a single element. Any other value is a constant.
+    Without lists there is nothing to sweep, and a single configuration is returned.
+
+    >>> [c['M'] for c in config_sim({'N': 1, 'T': range(1), 'M': {'a': [1, 2], 'b': [3], 'c': 4}})]
+    [{'a': 1, 'b': 3, 'c': 4}, {'a': 2, 'b': 3, 'c': 4}]
+    """
+    if "N" not in config_dict:
         raise KeyError("The 'sim_configs' dictionary must contain the key 'N' (# of Monte Carlo Runs)")
-
+    if config_dict["N"] <= 0:
+        raise ValueError("'N' must be > 0")
     if "T" not in config_dict:
         raise KeyError("The 'sim_configs' dictionary must contain the key 'T' (Timestep Iterator)")
-    else:
-        if "M" in config_dict:
-            params = config_dict['M']
 
-            param_values_length = {key: len(value) if type(value) == list else 0 
-                                for key, value in params.items()}
-            param_values_length_set = set(param_values_length.values())
-            distinct_param_value_lengths = len(param_values_length_set)
+    params: Mapping[str, Any] = config_dict.get('M') or {}
+    # An empty list has nothing to sweep, so it is a constant
+    lengths = {name: len(value) for name, value in params.items() if isinstance(value, list) and value}
+    if not lengths:
+        return {**config_dict, 'M': dict(params)}  # type: ignore
 
-            if distinct_param_value_lengths > 2:
-                raise Exception('When sweeping, `M` list lengths should either be 1 and/or equal. More than two distinct lengths are not allowed')
-            elif (distinct_param_value_lengths == 1) and (0 in param_values_length_set):
-                return config_dict
-            elif (distinct_param_value_lengths == 1) or (1 in param_values_length_set):
-                return [{**config_dict, "M": M} 
+    sweep_length = max(lengths.values())
+    if not set(lengths.values()) <= {1, sweep_length}:
+        raise ValueError(
+            "When sweeping, the lists on `M` must have either one element or the same length. "
+            f"The lengths are {lengths}")
 
-                        for M in flatten_tabulated_dict(tabulate_dict(params))]
-            else:
-                raise Exception('When sweeping, `M` list lengths should either be 1 and/or equal. ')
+    def value_at(name: str, i: int) -> object:
+        if name not in lengths:
+            return params[name]
+        return params[name][i if lengths[name] > 1 else 0]
 
-        else:
-            config_dict["M"] = [{}]
-            return config_dict
+    return [
+        {**config_dict, 'M': {name: value_at(name, i) for name in params}}  # type: ignore
+        for i in range(sweep_length)
+    ]
 
 
 def psub_list(psu_block, psu_steps):
@@ -219,23 +214,16 @@ def genereate_psubs(policy_grid, states_grid, policies, state_updates):
     return PSUBS
 
 
-def access_block(state_history, target_field, psu_block_offset, exculsion_list=[]):
-    exculsion_list += [target_field]
-
-    def filter_history(key_list, block):
-        filter = lambda key_list: \
-            lambda d: {k: v for k, v in d.items() if k not in key_list}
-        return list(map(filter(key_list), block))
-
-    if psu_block_offset < -1:
-        if len(state_history) >= abs(psu_block_offset):
-            return filter_history(exculsion_list, state_history[psu_block_offset])
-        else:
-            return []
-    elif psu_block_offset == -1:
-        return filter_history(exculsion_list, state_history[psu_block_offset])
-    else:
+def access_block(state_history, target_field: str, psu_block_offset: int, exculsion_list: Iterable[str] = ()) -> list:
+    """The records of a past timestep, without `target_field` and the fields on the exclusion list."""
+    if psu_block_offset >= 0 or len(state_history) < abs(psu_block_offset):
         return []
+    excluded = {target_field, *exculsion_list}
+    return [
+        {k: v for k, v in record.items() if k not in excluded}
+        for record in state_history[psu_block_offset]
+    ]
+
 
 ## Parameter Sweep
 def partial_state_sweep_filter(state_field, partial_state_updates):

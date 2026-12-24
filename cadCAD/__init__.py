@@ -6,6 +6,7 @@ from cadCAD.configuration import Experiment
 
 name = "cadCAD"
 version = "0.5.3"
+__version__ = version
 experiment = Experiment()
 configs = experiment.configs
 

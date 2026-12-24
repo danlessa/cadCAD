@@ -1,6 +1,13 @@
-from typing import Callable, Dict, List, Any, Tuple, Sequence
-from pathos.multiprocessing import ProcessPool # type: ignore
-from collections import Counter
+import os
+import pickle
+import traceback
+from typing import Callable, Collection, Dict, List, Any, Tuple, Sequence
+
+from multiprocess import Pool, TimeoutError, active_children  # type: ignore
+from multiprocess.pool import RemoteTraceback  # type: ignore
+
+from cadCAD.engine.results import serialize
+from cadCAD.engine.seeding import seeded, spawn_run_seeds
 from cadCAD.types import *
 from cadCAD.utils import flatten
 
@@ -59,50 +66,80 @@ def parallelize_simulations(
     additional_objs=None
 ):
 
-    params = list(
-        zip(
+    """
+    Execute the runs in worker processes, with at most one per available CPU.
+
+    The workers are reused, as starting a process while the threads of the pool
+    are active is prone to deadlocks. Runs should then not rely on global state
+    other than the `numpy.random` and `random` generators, which are seeded on
+    each one of them.
+    """
+    runs = [
+        (simulation_exec, (*args, configured_n, additional_objs), seed)
+        for simulation_exec, *args, seed in zip(
             simulation_execs, var_dict_list, states_lists, configs_structs, env_processes_list,
-            Ts, SimIDs, Ns, SubsetIDs, SubsetWindows
+            Ts, SimIDs, Ns, SubsetIDs, SubsetWindows, spawn_run_seeds(len(configs_structs))
         )
-    )
-
-    len_configs_structs = len(configs_structs)
-
-    unique_runs = Counter(SimIDs)
-    sim_count = max(unique_runs.values())
-    highest_divisor = int(len_configs_structs / sim_count)
-
-    new_configs_structs, new_params = [], []
-    for count in range(len(params)):
-        if count == 0:
-            new_params.append(
-                params[count: highest_divisor]
-            )
-            new_configs_structs.append(
-                configs_structs[count: highest_divisor]
-            )
-        elif count > 0:
-            new_params.append(
-                params[count * highest_divisor: (count + 1) * highest_divisor]
-            )
-            new_configs_structs.append(
-                configs_structs[count * highest_divisor: (count + 1) * highest_divisor]
-            )
-
-    def process_executor(params):
-        if len_configs_structs > 1:
-            with ProcessPool(processes=len_configs_structs) as pp:
-                results = pp.map(
-                    lambda t: t[0](t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], t[9], configured_n), params
-                )
-        else:
-            t = params[0]
-            results = t[0](t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], t[9], configured_n)
+    ]
+    other_processes = set(active_children())
+    with Pool(processes=worker_count(len(runs))) as pool:
+        workers = set(active_children()) - other_processes
+        outcomes = pool.imap(_execute_in_worker, runs, chunksize=1)
+        results: List = []
+        for _ in runs:
+            records, error, error_traceback = pickle.loads(_next_outcome(outcomes, workers))
+            if error is not None:
+                raise error from RemoteTraceback(error_traceback)
+            results.extend(records)
         return results
 
-    results = flatten(list(map(lambda params: process_executor(params), new_params)))
 
-    return results
+def _next_outcome(outcomes: Any, workers: Collection[Any]) -> bytes:
+    """Wait for an outcome, for as long as no worker was killed. The pool never notices that."""
+    while True:
+        try:
+            return outcomes.next(timeout=1)
+        except TimeoutError:
+            for worker in workers:
+                if worker.exitcode:
+                    raise RuntimeError(
+                        f"A worker process was terminated (exit code {worker.exitcode}). This is usually caused by "
+                        "the lack of memory, or by an error on compiled code") from None
+
+
+def _execute_in_worker(run: tuple) -> bytes:
+    """
+    The records of a run, or its error and the traceback, already serialized.
+    The pool would wait forever for a result that is not possible to restore,
+    and so nothing is left for it to serialize.
+    """
+    simulation_exec, args, seed = run
+    try:
+        with seeded(seed):
+            records = flatten(simulation_exec(*args))
+        return serialize((records, None, None))
+    except (Exception, SystemExit) as error:
+        text = ''.join(traceback.format_exception(type(error), error, error.__traceback__))
+        return serialize((None, _portable(error), text))
+
+
+def _portable(error: BaseException) -> BaseException:
+    """The error, or a substitute if it can't be sent to another process."""
+    try:
+        pickle.loads(serialize(error))
+        return error
+    except Exception:
+        return RuntimeError(f"{type(error).__qualname__}: {error}")
+
+
+def worker_count(n_runs: int) -> int:
+    return max(1, min(n_runs, available_cpus()))
+
+
+def available_cpus() -> int:
+    if hasattr(os, 'sched_getaffinity'):
+        return len(os.sched_getaffinity(0))
+    return os.cpu_count() or 1
 
 
 def local_simulations(
