@@ -8,6 +8,13 @@ from cadCAD.configuration.utils import config_sim
 from cadCAD.engine import ExecutionContext, ExecutionMode, Executor
 
 
+EXEC_MODES = {
+    'local': ExecutionMode.local_mode,
+    'single': ExecutionMode.single_mode,
+    'multi': ExecutionMode.multi_mode,
+}
+
+
 def describe_or_return(v: object) -> object:
     """
     Thanks @LinuxIsCool!
@@ -50,6 +57,9 @@ def easy_run(
     Run cadCAD simulations without headaches.
     """
 
+    if exec_mode not in EXEC_MODES:
+        raise ValueError(f"Invalid exec_mode {exec_mode!r}. It must be one of {', '.join(EXEC_MODES)}")
+
     # Set-up sim_config
     simulation_parameters = {'N': N_samples,
                              'T': range(N_timesteps), 'M': params}
@@ -65,11 +75,7 @@ def easy_run(
     configs = exp.configs
 
     # Set-up cadCAD executor
-    if exec_mode == 'local':
-        _exec_mode = ExecutionMode().local_mode
-    elif exec_mode == 'single':
-        _exec_mode = ExecutionMode().single_mode
-    exec_context = ExecutionContext(_exec_mode, additional_objs={'deepcopy_off': deepcopy_off})
+    exec_context = ExecutionContext(EXEC_MODES[exec_mode], additional_objs={'deepcopy_off': deepcopy_off})
     executor = Executor(exec_context=exec_context, configs=configs, supress_print=supress_print)
 
     # Execute the cadCAD experiment
@@ -83,7 +89,7 @@ def easy_run(
         first_ind = (df.substep == 0) & (df.timestep == 0)
         last_ind = df.substep == max(df.substep)
         inds_to_drop = first_ind | last_ind
-        df = df.loc[inds_to_drop].drop(columns=['substep'])
+        df = df.loc[inds_to_drop].copy()
     else:
         pass
 
@@ -96,7 +102,7 @@ def easy_run(
         if assign_params == True:
             pass
         else:
-            params_set &= assign_params  # type: ignore
+            params_set &= set(assign_params)  # type: ignore
 
         # Logic for getting the assign params criteria
         if type(assign_params) is list:
@@ -125,5 +131,8 @@ def easy_run(
         }
         psub_map[0] = 'Initial State'
         df['substep_label'] = df.substep.map(psub_map)
+
+    if drop_substeps == True:
+        df = df.drop(columns=['substep'])
 
     return df

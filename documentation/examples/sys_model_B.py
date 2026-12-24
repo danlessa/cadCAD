@@ -5,12 +5,8 @@ from cadCAD.configuration.utils import bound_norm_random, config_sim, env_trigge
 from cadCAD.configuration import Experiment
 from documentation.examples import system_model_AB_exp
 
-seeds = {
-    'z': np.random.RandomState(1),
-    'a': np.random.RandomState(2),
-    'b': np.random.RandomState(3),
-    'c': np.random.RandomState(3)
-}
+# Seeds the `np.random` generator of each run, so that they are distinct and reproducible
+seeds = 1
 
 
 # Policies per Mechanism
@@ -65,12 +61,12 @@ proc_one_coef_B = 1.3
 
 def es3(_g, step, sH, s, _input):
     y = 's3'
-    x = s['s3'] * bound_norm_random(seeds['a'], proc_one_coef_A, proc_one_coef_B)
+    x = s['s3'] * bound_norm_random(np.random, proc_one_coef_A, proc_one_coef_B)
     return (y, x)
 
 def es4(_g, step, sH, s, _input):
     y = 's4'
-    x = s['s4'] * bound_norm_random(seeds['b'], proc_one_coef_A, proc_one_coef_B)
+    x = s['s4'] * bound_norm_random(np.random, proc_one_coef_A, proc_one_coef_B)
     return (y, x)
 
 def update_timestamp(_g, step, sH, s, _input):
@@ -106,7 +102,7 @@ psubs = [
             # "s2": s2m1
             "s3": es3,
             "s4": es4,
-            "timestep": update_timestamp
+            "timestamp": update_timestamp
         }
     },
     {
@@ -144,6 +140,7 @@ exp.append_model(
     sim_configs=sim_config,
     initial_state=genesis_states,
     env_processes=env_processes,
+    seeds=seeds,
     partial_state_update_blocks=psubs
 )
 
@@ -152,6 +149,7 @@ system_model_AB_exp.append_model(
     sim_configs=sim_config,
     initial_state=genesis_states,
     env_processes=env_processes,
+    seeds=seeds,
     partial_state_update_blocks=psubs,
     policy_ops=[lambda a, b: a + b]
 )

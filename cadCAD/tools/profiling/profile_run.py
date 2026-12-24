@@ -19,7 +19,8 @@ MEASURING_BLOCK: StateUpdateBlock = {
 
 def profile_psubs(psubs: StateUpdateBlocks, profile_substeps=True) -> StateUpdateBlocks:
     """
-    Updates a TimestepBlock so that a time measuring function is added.
+    Updates a TimestepBlock so that a time measuring function is added,
+    either around each block or only around the whole timestep.
     """
     new_timestep_block: StateUpdateBlocks = []
     new_timestep_block.append(MEASURING_BLOCK)
@@ -28,7 +29,7 @@ def profile_psubs(psubs: StateUpdateBlocks, profile_substeps=True) -> StateUpdat
             new_timestep_block.append(psub)
             new_timestep_block.append(MEASURING_BLOCK)
     else:
-        pass
+        new_timestep_block += [*psubs, MEASURING_BLOCK]
     return new_timestep_block
 
 
@@ -43,9 +44,7 @@ def profile_run(state_variables: State,
         kwargs.update(drop_substeps=False)
 
     new_psubs = profile_psubs(psubs, profile_substeps)
-    state_variables.update({'run_time': None})
-
-    return easy_run(state_variables,
+    return easy_run({**state_variables, 'run_time': None},
                     params,
                     new_psubs,
                     *args,
