@@ -65,6 +65,7 @@ pip3 install dist/*.whl
 * [Display System Model Configurations](documentation/System_Configuration.md)
 * [Tools: running, sweeping and profiling models with less code](documentation/Tools.md)
 * [Diagrams of a model](documentation/Diagrams.md)
+* [Upgrade Guide from 0.5.3](documentation/cadCAD-Upgrade-Guide-from-0.5.3.md)
 
 ## 3. Connect:
 * Website: https://www.cadcad.org

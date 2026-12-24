@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+The [upgrade guide](documentation/cadCAD-Upgrade-Guide-from-0.5.3.md) has what a model may need to change.
+
 ### Changes in results
 
 - Runs that are executed in parallel now draw distinct random numbers. The workers used to start with a copy of the same `numpy.random` state, and so on Linux all the runs of a Monte Carlo simulation could be identical. **Results that were obtained with `numpy.random` on `multi_proc` or `local_proc` modes should be reviewed.**
@@ -12,15 +14,11 @@
 ### New features
 
 - The `seeds` argument of `Experiment.append_model` (and of `easy_run`) accepts an integer, which makes the random numbers of each run reproducible and independent of the execution mode. Other values are only stored, as before.
-- `cadCAD.tools.find_state_mutations` and `Executor.find_state_mutations` find the functions that modify the state in place, which are the ones that prevent using `deepcopy_off`.
-- `Executor` has options for reducing the results: `keep_substeps`, which can be `'last'` or a list of numbers, and `keep_variables`, which `easy_run` also has. Model functions still have access to the complete state and history.
-- `Executor(..., output_dir=...)` writes each run to disk as soon as it finishes, and returns a `StoredRecords` that reads one run at a time. This follows the lazy evaluation that zcstarr proposed on [#352](https://github.com/cadCAD-org/cadCAD/pull/352).
-- `config_sim` accepts constants next to parameter sweeps, and an empty `M`.
-- Any callable can be a policy or a State Update Function, including `functools.partial` and objects with a `__call__` method.
-- `easy_run` supports `exec_mode='multi'`.
 - When a run raises an error, a note on it tells which run it was, on which timestep and substep, and with which parameters. Python versions before 3.11 print it instead.
 - `Executor(..., raise_errors=False)` and `easy_run(..., raise_errors=False)` keep the results of the runs that finished when other ones fail. There is a warning about the ones that failed, which are on `Executor.failed_runs` with their parameters, error and traceback.
-- The packages needed by `cadCAD.diagram` and by the profiling plots can be installed with `pip install cadCAD[diagram,profiling]`.
+- `Executor` has options for reducing the results: `keep_substeps`, which can be `'last'` or a list of numbers, and `keep_variables`, which `easy_run` also has. Model functions still have access to the complete state and history.
+- `Executor(..., output_dir=...)` writes each run to disk as soon as it finishes, and returns a `StoredRecords` that reads one run at a time. This follows the lazy evaluation that zcstarr proposed on [#352](https://github.com/cadCAD-org/cadCAD/pull/352).
+- `cadCAD.tools.find_state_mutations` and `Executor.find_state_mutations` find the functions that modify the state in place, which are the ones that prevent using `deepcopy_off`.
 
 ### Bugs fixed
 
@@ -29,6 +27,8 @@
 - `additional_objs`, including `deepcopy_off`, are not ignored on `multi_proc` mode.
 - `additional_objs` are only passed to the functions that have an argument for them. `easy_run` failed when there was a single configuration, as well as any model with blocks that have no policies.
 - `raw_exogenous_states` works, and is updated once per timestep on models with any number of blocks.
+- Any callable can be a policy, a State Update Function or an environmental process, including `functools.partial` and objects with a `__call__` method.
+- `config_sim` accepts constants next to parameter sweeps, and an empty `M`. They raised an error.
 - `access_block` does not add the fields of earlier calls to the exclusion list.
 - `generic_suf` works on Python versions before 3.14.
 - Models on which no block has State Update Functions can be executed.
@@ -36,32 +36,32 @@
 - There is a warning when a State Update Function updates a variable that is not in the initial state.
 - There is a warning when a State Update Function is assigned to a variable on its block, but updates another one. The variable that it returns is still the one that is updated ([#259](https://github.com/cadCAD-org/cadCAD/issues/259)).
 - `cadCAD.__version__` is defined ([#362](https://github.com/cadCAD-org/cadCAD/issues/362)).
-- The test that imports cadCAD on a notebook is skipped when Jupyter is not installed ([#353](https://github.com/cadCAD-org/cadCAD/issues/353)), and fails when the notebook does. It used to read a file from the repository.
+- `easy_run` supports `exec_mode='multi'`, a list of names on `assign_params`, and `use_label` together with `drop_substeps`.
 - `profile_run` does not modify the initial state, and executes the model when `profile_substeps=False`.
 - `visualize_substep_impact` is not empty when `relative=True`, which is the default.
 - `visualize_substep_impact` and `visualize_elapsed_time_per_ts` tell the runs of a parameter sweep apart. They failed, or mixed them up, when there were several runs for each set of parameters.
-- The example notebooks use the modules that are on this package, instead of the older `cadCAD_tools` and `cadCAD_diagram` ones.
 - `cadCAD.diagram` draws the blocks that only have policies.
-- `easy_run` accepts a list of names on `assign_params`, and `use_label` together with `drop_substeps`.
+- The example notebooks use the modules that are on this package, instead of the older `cadCAD_tools` and `cadCAD_diagram` ones.
 - The execution does not modify the Partial State Update Blocks and the `sim_config` of the user.
-- The package does not install the `testing` and `documentation` packages, and does not depend on `funcy`, `pathos`, `pytz` and `six`.
+- The package does not install the `testing` and `documentation` packages, and does not depend on `funcy`, `pathos`, `pytz` and `six`. The packages needed by `cadCAD.diagram` and by the profiling plots can be installed with `pip install cadCAD[diagram,profiling]`.
+
+### Removed
+
+- The `dist_proc` execution mode, and the `method` argument of `ExecutionContext` and `sc` argument of `Executor` that only it had.
+- Attributes that were never read: `exp_window`, `subset_window`, `exp_creation_ts`, `labeled_jobs`, `sys_configs`, `model_id_queue`, `model_job_map` and `model_job_counts`. The results of `Executor.execute` do not have a `subset_window` on the sessions. `Configuration` still accepts the first three as arguments, for the models that create it directly, but does not use them.
+- `cadCAD.configuration.Processor` and `Identity`, `TensorFieldReport`, `sweep_states` and `sweep_partial_states` (which could not be executed), `cadCAD.configuration.utils.policyAggregation`, `cadCAD.configuration.utils.depreciationHandler` and `cadCAD.utils.jupyter`. The [upgrade guide](documentation/cadCAD-Upgrade-Guide-from-0.5.3.md#names-that-were-removed) has the complete list.
+- The `state_dict`, `seed` and `mechanisms` arguments of `Configuration`. The `behaviors` and `states` keys of the Partial State Update Blocks are still supported.
+
+### Deprecated
+
+- `cadCAD.utils.sys_config`, `cadCAD.configuration.utils.userDefinedObject` and the helper functions of `cadCAD.utils`, `cadCAD.engine.utils` and `cadCAD.configuration.utils` that cadCAD does not use. They still work, with a `DeprecationWarning`.
 
 ### Documentation and tests
 
 - There are pages for [`cadCAD.tools`](documentation/Tools.md) and [`cadCAD.diagram`](documentation/Diagrams.md) ([#326](https://github.com/cadCAD-org/cadCAD/issues/326)), which have their examples executed by the tests.
 - The expected results of the tests are JSON files instead of pickles ([#324](https://github.com/cadCAD-org/cadCAD/issues/324)). Two of the tests that use them compared one file with another, and now execute cadCAD.
 - The test coverage is on the summary of each CI execution ([#346](https://github.com/cadCAD-org/cadCAD/issues/346)).
-
-### Removed
-
-- The `dist_proc` execution mode, and the `method` argument of `ExecutionContext` and `sc` argument of `Executor` that only it had.
-- Attributes that were never read: `exp_window`, `subset_window`, `exp_creation_ts`, `labeled_jobs`, `sys_configs`, `model_id_queue`, `model_job_map` and `model_job_counts`. The results of `Executor.execute` do not have a `subset_window` on the sessions. `Configuration` still accepts the first three as arguments, for the models that create it directly, but does not use them.
-- `cadCAD.configuration.Processor` and `Identity`, `TensorFieldReport`, `sweep_states` and `sweep_partial_states` (which could not be executed), `cadCAD.configuration.utils.policyAggregation`, `cadCAD.configuration.utils.depreciationHandler` and `cadCAD.utils.jupyter`.
-- The `state_dict`, `seed` and `mechanisms` arguments of `Configuration`. The `behaviors` and `states` keys of the Partial State Update Blocks are still supported.
-
-### Deprecated
-
-- `cadCAD.utils.sys_config`, `cadCAD.configuration.utils.userDefinedObject` and the helper functions of `cadCAD.utils`, `cadCAD.engine.utils` and `cadCAD.configuration.utils` that cadCAD does not use. They still work, with a `DeprecationWarning`.
+- The test that imports cadCAD on a notebook is skipped when Jupyter is not installed ([#353](https://github.com/cadCAD-org/cadCAD/issues/353)), and fails when the notebook does. It used to read a file from the repository.
 
 ## 0.5.3 - April 19, 2024
 

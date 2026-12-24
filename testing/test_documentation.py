@@ -29,7 +29,7 @@ def test_the_links_between_pages_are_valid():
         titles = re.findall(r'^#+ (.*)$', page.read_text(encoding='utf-8'), re.MULTILINE)
         return {re.sub(r'[^\w\- ]', '', title.strip().lower()).replace(' ', '-') for title in titles}
 
-    for name in ('Tools.md', 'Diagrams.md'):
+    for name in ('Tools.md', 'Diagrams.md', 'cadCAD-Upgrade-Guide-from-0.5.3.md'):
         for target in re.findall(r'\]\((?!http)([^)]+)\)', (DOCUMENTATION / name).read_text(encoding='utf-8')):
             file, _, anchor = target.partition('#')
             assert (DOCUMENTATION / file).exists(), target
