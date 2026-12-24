@@ -1,3 +1,9 @@
+from pathlib import Path
+
+TESTS_PATH = Path(__file__).parent / 'tests'
+EXPECTED_RESULTS_PATH = TESTS_PATH / 'expected_results'
+
+
 #
 # def record_generator(row, cols):
 #     return {col: row[col] for col in cols}

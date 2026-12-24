@@ -3,6 +3,7 @@ from cadCAD.engine import ExecutionMode, ExecutionContext, Executor
 import pandas as pd # type: ignore
 from testing.results_comparison import dataframe_difference, compare_results_pytest
 import pytest
+from testing.utils import EXPECTED_RESULTS_PATH
 
 
 @pytest.fixture
@@ -13,7 +14,7 @@ def ParamSweep():
     raw_result, _, _ = run.execute()
 
     result_df = pd.DataFrame(raw_result)
-    expected_df = pd.read_pickle("expected_results/param_sweep_4.pkl")
+    expected_df = pd.read_pickle(EXPECTED_RESULTS_PATH / "param_sweep_4.pkl")
     result_diff = dataframe_difference(result_df, expected_df)
     return result_diff
 

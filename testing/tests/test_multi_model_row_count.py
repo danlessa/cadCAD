@@ -1,12 +1,11 @@
 import json
-import os
 import pandas as pd # type: ignore
 from cadCAD.configuration import Experiment
 from cadCAD.engine import ExecutionMode, ExecutionContext, Executor
 from testing.models import param_sweep, policy_aggregation
 import pytest
 from dataclasses import dataclass
-from testing.utils import assertEqual
+from testing.utils import EXPECTED_RESULTS_PATH, TESTS_PATH, assertEqual
 
 @dataclass
 class MultiModelRowCountResults():
@@ -84,8 +83,8 @@ def multi_model_row_count():
     raw_results, _, _ = simulation.execute()
 
     results_df = pd.DataFrame(raw_results)
-    param_sweep_df = pd.read_pickle("expected_results/param_sweep_4.pkl")
-    policy_agg_df = pd.read_pickle("expected_results/policy_agg_4.pkl")
+    param_sweep_df = pd.read_pickle(EXPECTED_RESULTS_PATH / "param_sweep_4.pkl")
+    policy_agg_df = pd.read_pickle(EXPECTED_RESULTS_PATH / "policy_agg_4.pkl")
     param_sweep_df_rows = len(param_sweep_df.index)
     policy_agg_df_rows = len(policy_agg_df.index)
 
@@ -131,7 +130,7 @@ def test_row_count_from_sys_model_C(multi_model_row_count: MultiModelRowCountRes
 
     
 def test_a_b_row_count(multi_model_row_count: MultiModelRowCountResults):
-    file_path = f'{os.getcwd()}/testing/tests/a_b_tests/0_4_23_record_count.json'
+    file_path = TESTS_PATH / 'a_b_tests' / '0_4_23_record_count.json'
     record_count_0_4_23 = json.load(open(file_path))['record_count']
     record_count_current = multi_model_row_count.result_rows
     assertEqual(record_count_current > record_count_0_4_23, True, "Invalid Row Count for current version")
