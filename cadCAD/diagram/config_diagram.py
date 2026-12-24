@@ -266,7 +266,7 @@ def diagram(initial_state, params, psubs):
             psub_graph = relate(psub_graph, sufs_params, i_psub, "param", "suf")
             psub_graph = relate(psub_graph, sufs_inputs, i_psub, "variable", "suf")
 
-            time_graph.subgraph(psub_graph)
+        time_graph.subgraph(psub_graph)
     return time_graph
 
 

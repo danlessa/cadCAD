@@ -39,6 +39,14 @@ def test_diagram():
         assert f'agg_{i} -> suf_population_{i}' in source
 
 
+def test_diagram_of_a_block_without_state_update_functions():
+    pytest.importorskip('graphviz')
+    from cadCAD.diagram import diagram
+
+    source = diagram(STATE, PARAMS, [{'policies': {'grow': grow}, 'variables': {}}]).source
+    assert 'variable_population_0 -> policy_grow_0' in source
+
+
 @pytest.mark.parametrize('relative', [True, False])
 @pytest.mark.parametrize('use_label', [True, False])
 def test_profiling_plots(relative, use_label):

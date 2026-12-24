@@ -41,9 +41,16 @@
 - `visualize_substep_impact` is not empty when `relative=True`, which is the default.
 - `visualize_substep_impact` and `visualize_elapsed_time_per_ts` tell the runs of a parameter sweep apart. They failed, or mixed them up, when there were several runs for each set of parameters.
 - The example notebooks use the modules that are on this package, instead of the older `cadCAD_tools` and `cadCAD_diagram` ones.
+- `cadCAD.diagram` draws the blocks that only have policies.
 - `easy_run` accepts a list of names on `assign_params`, and `use_label` together with `drop_substeps`.
 - The execution does not modify the Partial State Update Blocks and the `sim_config` of the user.
 - The package does not install the `testing` and `documentation` packages, and does not depend on `funcy`, `pathos`, `pytz` and `six`.
+
+### Documentation and tests
+
+- There are pages for [`cadCAD.tools`](documentation/Tools.md) and [`cadCAD.diagram`](documentation/Diagrams.md) ([#326](https://github.com/cadCAD-org/cadCAD/issues/326)), which have their examples executed by the tests.
+- The expected results of the tests are JSON files instead of pickles ([#324](https://github.com/cadCAD-org/cadCAD/issues/324)). Two of the tests that use them compared one file with another, and now execute cadCAD.
+- The test coverage is on the summary of each CI execution ([#346](https://github.com/cadCAD-org/cadCAD/issues/346)).
 
 ### Removed
 
