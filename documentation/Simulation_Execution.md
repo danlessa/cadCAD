@@ -35,6 +35,35 @@ If no function modifies the state that it receives, then it can be turned off:
 ExecutionContext(context=exec_mode.local_mode, additional_objs={'deepcopy_off': True})
 ```
 
+A function such as the first one below modifies the state in place. Without the deep copies, it would also change the 
+records of the previous substeps:
+
+```python
+def pay(params, substep, state_history, state, policy_input):
+    agents = state['agents']
+    agents[0]['balance'] += 1 # Modifies the agents of the previous substep
+    return 'agents', agents
+
+def pay_on_a_copy(params, substep, state_history, state, policy_input):
+    agents = {**state['agents'], 0: {**state['agents'][0], 'balance': state['agents'][0]['balance'] + 1}}
+    return 'agents', agents
+```
+
+`find_state_mutations` executes a model and lists the functions that do so, with the variables that they modify and when 
+they first did it:
+
+```python
+from cadCAD.tools import find_state_mutations
+
+find_state_mutations(initial_state, params, partial_state_update_blocks, N_timesteps=10)
+# [StateMutation(function='pay', variable='agents', simulation=0, subset=0, run=1, timestep=1, substep=1)]
+```
+
+`Executor.find_state_mutations` does the same for the configurations of an experiment. An empty list means that no 
+function modified the state on that execution. Conditions that only happen later on, or with other parameters, are not 
+covered, and neither are changes that a function makes to older records of `state_history`. It is slower than an usual 
+execution, so use few timesteps.
+
 ### 3. *Create Simulation Executor*
 ```python
 from cadCAD.engine import Executor

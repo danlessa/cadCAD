@@ -7,7 +7,7 @@ import pandas as pd  # type: ignore
 
 from cadCAD import _legacy
 from cadCAD.types import ConfigurationDict, StateUpdateFunction
-from cadCAD.utils import with_additional_objs
+from cadCAD.utils import name_after, with_additional_objs
 
 __getattr__ = _legacy.forward(__name__, ['genereate_psubs', 'policy', 'state_update'])
 
@@ -130,7 +130,7 @@ def exo_update_per_ts(exogenous_states: Mapping[str, StateUpdateFunction]) -> Di
             if substep > 1:
                 return variable, state[variable]
             return with_additional_objs(f, 5, additional_objs)(params, substep, state_history, state, signals)
-        return update
+        return name_after(f, update)
 
     return {variable: once_per_timestep(variable, f) for variable, f in exogenous_states.items()}
 
@@ -146,7 +146,7 @@ def var_trigger(y: str, f: Callable, pre_conditions: Mapping[str, Iterable], con
         if not trigger_condition(state, pre_conditions, cond_op):
             return y, state[y]
         return with_additional_objs(f, 5, additional_objs)(params, substep, state_history, state, signals)
-    return update
+    return name_after(f, update)
 
 
 def var_substep_trigger(substeps: Iterable[int]) -> Callable[[str, Callable], StateUpdateFunction]:

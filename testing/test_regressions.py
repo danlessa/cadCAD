@@ -451,3 +451,13 @@ def test_functions_on_their_own_key_and_exogenous_states_do_not_warn():
     with warnings.catch_warnings():
         warnings.simplefilter('error')
         run([block(a=set_a)], {'a': 0, 'b': 0}, raw_exogenous_states={'any name': set_b})
+
+
+def test_messages_about_a_triggered_function_have_its_name():
+    suf = var_trigger('x', returns_nothing, {'timestep': [0]}, lambda a, b: a and b)
+    with pytest.raises(ValueError, match='The State Update Function returns_nothing must return'):
+        run([block(x=suf)], {'x': 0})
+
+
+def returns_nothing(_p, _ss, _h, _s, _i):
+    pass

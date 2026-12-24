@@ -10,7 +10,15 @@ __getattr__ = _legacy.forward(__name__, [
 ])
 
 
+def name_after(f: Callable, wrapper: Callable) -> Callable:
+    """Make the messages about `wrapper` have the name of the function of the user that it calls."""
+    setattr(wrapper, '_named_after', f)
+    return wrapper
+
+
 def function_name(f: Callable) -> str:
+    while hasattr(f, '_named_after'):
+        f = f._named_after
     return getattr(f, '__qualname__', None) or repr(f)
 
 

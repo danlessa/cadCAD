@@ -12,6 +12,7 @@
 ### New features
 
 - The `seeds` argument of `Experiment.append_model` (and of `easy_run`) accepts an integer, which makes the random numbers of each run reproducible and independent of the execution mode. Other values are only stored, as before.
+- `cadCAD.tools.find_state_mutations` and `Executor.find_state_mutations` find the functions that modify the state in place, which are the ones that prevent using `deepcopy_off`.
 - `Executor` has options for reducing the results: `keep_substeps`, which can be `'last'` or a list of numbers, and `keep_variables`, which `easy_run` also has. Model functions still have access to the complete state and history.
 - `Executor(..., output_dir=...)` writes each run to disk as soon as it finishes, and returns a `StoredRecords` that reads one run at a time. This follows the lazy evaluation that zcstarr proposed on [#352](https://github.com/cadCAD-org/cadCAD/pull/352).
 - `config_sim` accepts constants next to parameter sweeps, and an empty `M`.
@@ -31,7 +32,7 @@
 - `access_block` does not add the fields of earlier calls to the exclusion list.
 - `generic_suf` works on Python versions before 3.14.
 - Models on which no block has State Update Functions can be executed.
-- Errors raised inside of a State Update Function are not replaced by one about its return value. When the return value of a function is invalid, then the error has its name.
+- Errors raised inside of a State Update Function are not replaced by one about its return value. When the return value of a function is invalid, then the error has its name, including when it is behind a trigger.
 - There is a warning when a State Update Function updates a variable that is not in the initial state.
 - There is a warning when a State Update Function is assigned to a variable on its block, but updates another one. The variable that it returns is still the one that is updated ([#259](https://github.com/cadCAD-org/cadCAD/issues/259)).
 - `cadCAD.__version__` is defined ([#362](https://github.com/cadCAD-org/cadCAD/issues/362)).
