@@ -25,6 +25,7 @@ exp.append_model(
     partial_state_update_blocks = ..., # System Model
     policy_ops = ..., # System Model
     sim_configs = ..., # Simulation Properties
+    seeds = ..., # OPTIONAL: Seed of the random numbers
     user_id = ..., # OPTIONAL: Configuration User ID
 )
 ```
@@ -34,6 +35,7 @@ Parameters: `append_model`
 * **partial_state_update_blocks** : List[dict[dict]] - list of [Partial State Update Blocks](#Partial-State-Update-Blocks)
 * **policy_ops** : List[functions] - See [Policy Aggregation](Policy_Aggregation.md) 
 * **sim_configs** - See [System Model Parameter Sweep](System_Model_Parameter_Sweep.md)
+* **seeds** : int - OPTIONAL: See [Random Numbers](#Random-Numbers)
 * **user_id** : str - OPTIONAL: Configuration User ID
 
 ## Simulation Properties
@@ -78,9 +80,33 @@ in the simulation. In other words, for how long do they want to simulate the sys
 
 ### N - Number of Runs
 
-cadCAD facilitates running multiple simulations of the same system sequentially, reporting the results of all those 
+cadCAD facilitates running multiple simulations of the same system, reporting the results of all those 
 runs in a single dataset. This is especially helpful for running 
 [Monte Carlo Simulations](https://github.com/cadCAD-org/demos/blob/master/tutorials/robots_and_marbles/robot-marbles-part-4/robot-marbles-part-4.ipynb).
+
+#### Random Numbers
+
+Each run draws different numbers from the global generators (`numpy.random` and `random`). To make them reproducible, 
+give an integer as the `seeds` parameter of `append_model`. Each run of each set of parameters then gets its own 
+stream, which is the same on every [Execution Mode](Simulation_Execution.md).
+
+```python
+import numpy as np
+
+def policy(_params, substep, sH, s, **kwargs):
+    return {'demand': np.random.poisson(3)}
+
+exp.append_model(
+    ...
+    seeds = 42
+)
+```
+
+Without `seeds`, calling `np.random.seed(42)` before the execution is also reproducible, but the results depend on the 
+Execution Mode.
+
+**Beware:** do not use a generator that is created outside of the policies and State Update Functions, such as a global 
+`rng = np.random.default_rng(42)`. Each process has its own copy of it, and so different runs may draw the same numbers.
 
 ### M - Parameters of the System
 

@@ -25,8 +25,8 @@ from cadCAD.configuration.utils import configs_as_objs, configs_as_dataframe, co
 #### System Configurations as list of Configuration Objects
 Example:
 * `configs` is temporarily returned in a flattened format and reformatted into its intended format. 
-* `Configuration` objects at `0x10790e470` and `0x1143dd630` are reconstituted into objects at `0x10790e7b8` 
-and `0x116268908` respectively.
+* The `N` of the reconstituted `Configuration` objects is the total number of runs of the simulation. The original ones are 
+not modified.
 ```python
 from ... import exp # import of an instantiated `cadCAD.configuration.Experiment` object 
 
@@ -54,17 +54,16 @@ Flattened Format: Temporary
  <cadCAD.configuration.Configuration object at 0x116268908>]
 
 Intended Format:
-[<cadCAD.configuration.Configuration object at 0x10790e7b8>,
- <cadCAD.configuration.Configuration object at 0x116268908>]
+[<cadCAD.configuration.Configuration object at 0x10791f2e0>,
+ <cadCAD.configuration.Configuration object at 0x11627a6a0>]
 
 Object: cadCAD.configuration.Configuration(...).sim_config
-{'M': [{}],
+{'M': {},
  'N': 2,
  'T': range(0, 1),
  'run_id': 1,
  'simulation_id': 0,
- 'subset_id': 0,
- 'subset_window': deque([0, None], maxlen=2)}
+ 'subset_id': 0}
 ```
 
 #### System Configurations as a Pandas DataFrame

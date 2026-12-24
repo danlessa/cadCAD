@@ -1,5 +1,49 @@
 # Changelog:
 
+## Unreleased
+
+### Changes in results
+
+- Runs that are executed in parallel now draw distinct random numbers. The workers used to start with a copy of the same `numpy.random` state, and so on Linux all the runs of a Monte Carlo simulation could be identical. **Results that were obtained with `numpy.random` on `multi_proc` or `local_proc` modes should be reviewed.**
+- Models without Partial State Update Blocks keep the value of all state variables. The last one used to be reset on each timestep.
+- `sim_config['M']` is `{}` instead of `[{}]` when there are no parameters.
+
+### New features
+
+- The `seeds` argument of `Experiment.append_model` (and of `easy_run`) accepts an integer, which makes the random numbers of each run reproducible and independent of the execution mode. Other values are only stored, as before.
+- `config_sim` accepts constants next to parameter sweeps, and an empty `M`.
+- Any callable can be a policy or a State Update Function, including `functools.partial` and objects with a `__call__` method.
+- `easy_run` supports `exec_mode='multi'`.
+- The packages needed by `cadCAD.diagram` and by the profiling plots can be installed with `pip install cadCAD[diagram,profiling]`.
+
+### Bugs fixed
+
+- `multi_proc` executes the runs and the parameter sweep of a model in parallel. Only distinct models were. It also starts at most one process per CPU, instead of one per configuration.
+- `additional_objs`, including `deepcopy_off`, are not ignored on `multi_proc` mode.
+- `additional_objs` are only passed to the functions that have an argument for them. `easy_run` failed when there was a single configuration, as well as any model with blocks that have no policies.
+- `raw_exogenous_states` works, and is updated once per timestep on models with any number of blocks.
+- `access_block` does not add the fields of earlier calls to the exclusion list.
+- `generic_suf` works on Python versions before 3.14.
+- Models on which no block has State Update Functions can be executed.
+- Errors raised inside of a State Update Function are not replaced by one about its return value. When the return value of a function is invalid, then the error has its name.
+- There is a warning when a State Update Function updates a variable that is not in the initial state.
+- `profile_run` does not modify the initial state, and executes the model when `profile_substeps=False`.
+- `visualize_substep_impact` is not empty when `relative=True`, which is the default.
+- `easy_run` accepts a list of names on `assign_params`, and `use_label` together with `drop_substeps`.
+- The execution does not modify the Partial State Update Blocks and the `sim_config` of the user.
+- The package does not install the `testing` and `documentation` packages, and does not depend on `funcy`, `pathos`, `pytz` and `six`.
+
+### Removed
+
+- The `dist_proc` execution mode, and the `method` argument of `ExecutionContext` and `sc` argument of `Executor` that only it had.
+- Attributes that were never read: `exp_window`, `subset_window`, `exp_creation_ts`, `labeled_jobs`, `sys_configs`, `model_id_queue`, `model_job_map` and `model_job_counts`. The results of `Executor.execute` do not have a `subset_window` on the sessions.
+- `cadCAD.configuration.Processor` and `Identity`, `TensorFieldReport`, `sweep_states` and `sweep_partial_states` (which could not be executed), `cadCAD.configuration.utils.policyAggregation`, `cadCAD.configuration.utils.depreciationHandler` and `cadCAD.utils.jupyter`.
+- The `state_dict`, `seed` and `mechanisms` arguments of `Configuration`. The `behaviors` and `states` keys of the Partial State Update Blocks are still supported.
+
+### Deprecated
+
+- `cadCAD.utils.sys_config`, `cadCAD.configuration.utils.userDefinedObject` and the helper functions of `cadCAD.utils`, `cadCAD.engine.utils` and `cadCAD.configuration.utils` that cadCAD does not use. They still work, with a `DeprecationWarning`.
+
 ## 0.5.3 - April 19, 2024
 
 ### Bugs fixed
