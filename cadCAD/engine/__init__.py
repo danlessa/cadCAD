@@ -1,12 +1,15 @@
+import traceback
+import warnings
+from contextlib import closing
 from time import time
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Generator, List, Optional, Sequence, Tuple
 
 from pandas import DataFrame  # type: ignore
 from tqdm.auto import tqdm  # type: ignore
 
 from cadCAD.configuration import Configuration
 from cadCAD.configuration.blocks import compile_blocks, tensor_field
-from cadCAD.engine.execution import parallelize_simulations, single_proc_exec
+from cadCAD.engine.execution import FailedRun, RunOutcome, parallelize_simulations, single_proc_exec
 from cadCAD.engine.seeding import RunSeed, is_seed, model_run_seed, spawn_run_seeds
 from cadCAD.engine.simulation import SimulationRun
 from cadCAD.types import SessionDict, State
@@ -42,17 +45,28 @@ class ExecutionContext:
 
 
 class Executor:
+    """
+    Executes the configurations of an experiment.
+
+    Arguments:
+        raise_errors - whether an error on a run stops the execution, which is
+            the default. Otherwise, the results have the runs that finished,
+            and the other ones are on the `failed_runs` attribute.
+    """
     def __init__(self,
                  exec_context: ExecutionContext,
                  configs: List[Configuration],
                  *,
                  empty_return: bool = False,
-                 supress_print: bool = False) -> None:
+                 supress_print: bool = False,
+                 raise_errors: bool = True) -> None:
         self.exec_context = exec_context.name
         self.additional_objs = exec_context.additional_objs
         self.configs = configs
         self.empty_return = empty_return
         self.supress_print = supress_print
+        self.raise_errors = raise_errors
+        self.failed_runs: List[FailedRun] = []
 
     def execute(self) -> Tuple[List[State], List[DataFrame], List[SessionDict]]:
         """
@@ -72,11 +86,30 @@ class Executor:
         runs = self._simulation_runs(self._run_seeds(mode))
         if not self.supress_print:
             print("Execution Method: " + execute_runs.__name__)
-        records = execute_runs(runs)
+        records = self._collect(execute_runs(runs))
         if not self.supress_print:
             print(f"Total execution time: {time() - start :.2f}s")
 
         return records, self._tensor_fields(), [_session(config) for config in self.configs]
+
+    def _collect(self, outcomes: Generator[RunOutcome, None, None]) -> List[State]:
+        """Join the records of the runs, and set aside the ones that failed."""
+        records: List[State] = []
+        self.failed_runs = []
+        # Closing it terminates the workers, if there is an error
+        with closing(outcomes):
+            for outcome in outcomes:
+                if not isinstance(outcome, FailedRun):
+                    records.extend(outcome)
+                    continue
+                if self.raise_errors:
+                    outcome.raise_error()
+                # Do not keep the history of the run alive
+                traceback.clear_frames(outcome.error.__traceback__)
+                self.failed_runs.append(outcome)
+        if self.failed_runs:
+            warnings.warn(_failure_message(self.failed_runs, len(self.configs)))
+        return records
 
     def _select_mode(self) -> str:
         if len(self.configs) == 0:
@@ -136,6 +169,14 @@ def _split_engine_options(additional_objs: Any) -> Tuple[bool, Any]:
         return False, additional_objs
     model_objs = {k: v for k, v in additional_objs.items() if k != 'deepcopy_off'}
     return bool(additional_objs['deepcopy_off']), model_objs or None
+
+
+def _failure_message(failed_runs: List[FailedRun], n_runs: int, max_lines: int = 5) -> str:
+    lines = [f"{len(failed_runs)} of the {n_runs} runs failed, and are not on the results:"]
+    lines += [f"- {failed}: {failed.error!r}" for failed in failed_runs[:max_lines]]
+    if len(failed_runs) > max_lines:
+        lines.append(f"- and {len(failed_runs) - max_lines} more")
+    return '\n'.join(lines)
 
 
 def _session(config: Configuration) -> SessionDict:

@@ -14,11 +14,14 @@
 - `config_sim` accepts constants next to parameter sweeps, and an empty `M`.
 - Any callable can be a policy or a State Update Function, including `functools.partial` and objects with a `__call__` method.
 - `easy_run` supports `exec_mode='multi'`.
+- When a run raises an error, a note on it tells which run it was, on which timestep and substep, and with which parameters. Python versions before 3.11 print it instead.
+- `Executor(..., raise_errors=False)` and `easy_run(..., raise_errors=False)` keep the results of the runs that finished when other ones fail. There is a warning about the ones that failed, which are on `Executor.failed_runs` with their parameters, error and traceback.
 - The packages needed by `cadCAD.diagram` and by the profiling plots can be installed with `pip install cadCAD[diagram,profiling]`.
 
 ### Bugs fixed
 
 - `multi_proc` executes the runs and the parameter sweep of a model in parallel. Only distinct models were. It also starts at most one process per CPU, instead of one per configuration.
+- The parallel modes do not wait forever when a model raises an exception that can't be unpickled, exits the program, or has a worker process killed by the operating system, such as for lack of memory.
 - `additional_objs`, including `deepcopy_off`, are not ignored on `multi_proc` mode.
 - `additional_objs` are only passed to the functions that have an argument for them. `easy_run` failed when there was a single configuration, as well as any model with blocks that have no policies.
 - `raw_exogenous_states` works, and is updated once per timestep on models with any number of blocks.

@@ -49,7 +49,8 @@ def easy_run(
     exec_mode='local',
     deepcopy_off=False,
     supress_print=False,
-    seeds: Any = None
+    seeds: Any = None,
+    raise_errors: bool = True
 ) -> pd.DataFrame:
     """
     Run cadCAD simulations without headaches.
@@ -60,6 +61,8 @@ def easy_run(
         exec_mode - 'local', 'single' or 'multi'
         seeds - an integer for getting reproducible random numbers on each run.
             See `Experiment.append_model`
+        raise_errors - whether an error on a run stops the execution. When
+            false, the runs that failed are only missing from the output
     """
     if exec_mode not in EXEC_MODES:
         raise ValueError(f"Invalid exec_mode {exec_mode!r}. It must be one of {', '.join(EXEC_MODES)}")
@@ -76,7 +79,10 @@ def easy_run(
 
     # Execute the cadCAD experiment
     exec_context = ExecutionContext(EXEC_MODES[exec_mode], additional_objs={'deepcopy_off': deepcopy_off})
-    records, _, _ = Executor(exec_context=exec_context, configs=configs, supress_print=supress_print).execute()
+    executor = Executor(exec_context, configs, supress_print=supress_print, raise_errors=raise_errors)
+    records, _, _ = executor.execute()
+    if len(executor.failed_runs) == len(configs):
+        executor.failed_runs[0].raise_error()
 
     # Parse the output as a pandas DataFrame
     df = pd.DataFrame(records)
@@ -98,8 +104,10 @@ def easy_run(
         for key, value in params_dict.items():
             df[key] = df.apply(lambda _: value, axis=1)
 
-        for i, (_, n_df) in enumerate(df.groupby(['simulation', 'subset', 'run'])):
-            params_dict = select_config_M_dict(configs, i, selected_params)
+        # The runs that failed are not on the output
+        positions = {(c.simulation_id, c.subset_id, c.run_id + 1): i for i, c in enumerate(configs)}
+        for run, n_df in df.groupby(['simulation', 'subset', 'run']):
+            params_dict = select_config_M_dict(configs, positions[run], selected_params)
             for key, value in params_dict.items():
                 df.loc[n_df.index, key] = df.loc[n_df.index].apply(
                     lambda _: value, axis=1)

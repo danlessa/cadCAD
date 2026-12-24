@@ -27,14 +27,7 @@ class SimulationRun:
     additional_objs: Any = None
 
 
-def simulate(run: SimulationRun) -> List[State]:
-    """Execute a run, returning one record for the initial state and one per substep."""
-    with seeded(run.seed):
-        history = _Simulation(run).execute()
-    return [record for timestep in history for record in timestep]
-
-
-class _Simulation:
+class Simulation:
     def __init__(self, run: SimulationRun) -> None:
         self.run = run
         self.run_label = run.run_id + 1
@@ -47,8 +40,17 @@ class _Simulation:
             for sufs, policies in run.blocks
         ]
         self.warnings: Set[str] = set()
+        # What is being executed
+        self.timestep = 0
+        self.substep = 0
 
-    def execute(self) -> StateHistory:
+    def execute(self) -> List[State]:
+        """Execute the run, returning one record for the initial state and one per substep."""
+        with seeded(self.run.seed):
+            history = self.execute_timesteps()
+        return [record for timestep in history for record in timestep]
+
+    def execute_timesteps(self) -> StateHistory:
         genesis = {
             **self.run.initial_state,
             'simulation': self.run.simulation_id,
@@ -74,6 +76,7 @@ class _Simulation:
         return records
 
     def execute_substep(self, block, timestep: int, substep: int, history: StateHistory, previous: State) -> State:
+        self.timestep, self.substep = timestep, substep
         sufs, policies = block
         params = self.run.params
         # Model functions may modify the state that they receive
