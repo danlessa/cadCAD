@@ -1,310 +1,147 @@
-from typing import Any, Callable, Dict, List, Tuple
-from copy import deepcopy, copy
+import warnings
+from copy import copy, deepcopy
+from dataclasses import dataclass
 from functools import reduce
-from funcy import curry # type: ignore
+from reprlib import repr as short_repr
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
-from cadCAD.utils import flatten
-from cadCAD.engine.utils import engine_exception
-from cadCAD.types import *
+from cadCAD.engine.seeding import RunSeed, seeded
+from cadCAD.types import EnvProcesses, Parameters, PolicyFunction, State, StateHistory, StateUpdateFunction
+from cadCAD.utils import function_name, with_additional_objs
 
-id_exception: callable = curry(engine_exception)(KeyError)(KeyError)(None)
-
-Aggregator = Callable[[object, object], object]
-
-
-def policy_scope_tuner(args: tuple,
-                       additional_objs: object,
-                       f: PolicyFunction) -> dict:
-    """
-    Execute cadCAD policy function.
-    """
-    (sweep_dict, sub_step, sL, s) = args
-    if additional_objs is None:
-        return f(sweep_dict, sub_step, sL, s)
-    else:
-        return f(sweep_dict, sub_step, sL, s, additional_objs)
+# The state update functions and the policies of a partial state update block
+CompiledBlock = Tuple[List[StateUpdateFunction], List[PolicyFunction]]
 
 
-def compose(init_reduction_funct: Aggregator,
-            funct_list: List[Aggregator],
-            val_list: dict) -> object:
-    """
-    Reduce the nested policy input dict into a simple one.
-    """
-    result, i = None, 0
-    def composition(x): return [reduce(
-        init_reduction_funct, x.values())] + funct_list
-    for g in composition(val_list):
-        if i == 0:
-            result = g
-            i = 1
-        else:
-            result = g(result)
-    return result
+@dataclass
+class SimulationRun:
+    """Everything that is needed to execute a single run, in any process."""
+    simulation_id: int
+    subset_id: int
+    run_id: int
+    initial_state: State
+    params: Parameters
+    timesteps: Iterable[int]
+    blocks: Sequence[CompiledBlock]
+    env_processes: EnvProcesses
+    policy_ops: Sequence[Callable]
+    seed: Optional[RunSeed] = None
+    deepcopy_off: bool = False
+    additional_objs: Any = None
 
-class Executor:
-    def __init__(
-        self,
-        policy_ops,
-        policy_update_exception: callable = id_exception,
-        state_update_exception: callable = id_exception
-    ) -> None:
 
-        self.policy_ops = policy_ops
-        self.state_update_exception = state_update_exception
-        self.policy_update_exception = policy_update_exception
+def simulate(run: SimulationRun) -> List[State]:
+    """Execute a run, returning one record for the initial state and one per substep."""
+    with seeded(run.seed):
+        history = _Simulation(run).execute()
+    return [record for timestep in history for record in timestep]
 
-    def get_policy_input(
-        self,
-        sweep_dict: Dict[str, List[object]],
-        sub_step: int,
-        sL: List[dict[str, object]],
-        s: Dict[str, object],
-        funcs: List[callable],
-        additional_objs
-    ) -> Dict[str, object]:
-        """
-        Retrieves the Policy Input for usage on State Update Functions
 
-        Arguments:
-            sweep_dict - System Parameters
-            sub_step - Execution order in regards to PSUBs
-            sL - History of the variables state
-            s - Current variables state
-            funcs - list of cadCAD Policies to be executed
-        """
+class _Simulation:
+    def __init__(self, run: SimulationRun) -> None:
+        self.run = run
+        self.run_label = run.run_id + 1
+        self.copy_state = copy if run.deepcopy_off else deepcopy
+        self.blocks = [
+            (
+                [(suf, with_additional_objs(suf, 5, run.additional_objs)) for suf in sufs],
+                [(policy, with_additional_objs(policy, 4, run.additional_objs)) for policy in policies],
+            )
+            for sufs, policies in run.blocks
+        ]
+        self.unknown_variables: Set[str] = set()
 
-        ops = self.policy_ops
+    def execute(self) -> StateHistory:
+        genesis = {
+            **self.run.initial_state,
+            'simulation': self.run.simulation_id,
+            'subset': self.run.subset_id,
+            'run': self.run_label,
+            'substep': 0,
+            'timestep': 0,
+        }
+        history: StateHistory = [[genesis]]
+        for t in self.run.timesteps:
+            history.append(self.execute_timestep(t + 1, history))
+        return history
 
-        args = (sweep_dict, sub_step, sL, s)
-        def execute_policy(f: PolicyFunction) -> dict:
-            return policy_scope_tuner(args, additional_objs, f)
+    def execute_timestep(self, timestep: int, history: StateHistory) -> List[State]:
+        state = history[-1][-1]
+        if len(history[-1]) == 1:
+            state = {**state, 'substep': 0}
 
-        col_results: List[PolicyOutput] = map(execute_policy, funcs)
-        # Create a nested dict containing all results combination
-        # new_dict[policy_input][policy_ordinal] = policy_input_value
-        new_dict: dict = {}
-        for i, col_result in enumerate(col_results):
-            for label, value in col_result.items():
-                if label not in new_dict.keys():
-                    new_dict[label] = {}
-                else:
-                    pass
-                new_dict[label][i] = value
+        records: List[State] = []
+        for substep, block in enumerate(self.blocks, start=1):
+            state = self.execute_substep(block, timestep, substep, history, state)
+            records.append(state)
+        return records
 
-        # Aggregator functions
-        ops_head, *ops_tail = ops
+    def execute_substep(self, block, timestep: int, substep: int, history: StateHistory, previous: State) -> State:
+        sufs, policies = block
+        params = self.run.params
+        # Model functions may modify the state that they receive
+        state = self.copy_state(previous)
+        signals = self.policy_signals(policies, substep, history, state)
 
-        # Function for aggregating a combination of policy inputs
-        # for the same signal
-        def f(val_list):
-            return compose(init_reduction_funct=ops_head,
-                           funct_list=ops_tail,
-                           val_list=val_list)
+        new_state: State = {}
+        for suf, call in sufs:
+            variable, value = _state_update(suf, call(params, substep, history, state, signals))
+            if variable not in state:
+                self.warn_unknown_variable(suf, variable)
+            new_state[variable] = value
+        for variable, value in state.items():
+            new_state.setdefault(variable, value)
 
-        # Generate dict to be consumed by SUFs
-        policy_input = {
-            label: f(val_list)
-            for label, val_list
-            in new_dict.items()}
+        self.apply_env_processes(new_state)
+        new_state.update(substep=substep, timestep=timestep, run=self.run_label)
+        return new_state
 
-        return policy_input
+    def policy_signals(self, policies, substep: int, history: StateHistory, state: State) -> Dict[str, Any]:
+        """Execute the policies of a block, and aggregate the values given to each signal."""
+        values: Dict[str, List[Any]] = {}
+        for policy, call in policies:
+            output = call(self.run.params, substep, history, state)
+            if not isinstance(output, Mapping):
+                raise TypeError(
+                    f"The policy {function_name(policy)} must return a dictionary of signals, "
+                    f"but it returned {short_repr(output)}")
+            for signal, value in output.items():
+                values.setdefault(signal, []).append(value)
 
-    def apply_env_proc(
-        self,
-        sweep_dict,
-        env_processes: Dict[str, callable],
-        state_dict: Dict[str, object]
-    ) -> Dict[str, object]:
-
-        def env_composition(target_field, state_dict, target_value):
-            function_type = type(lambda x: x)
-            env_update = env_processes[target_field]
-            if isinstance(env_update, list):
-                for f in env_update:
-                    target_value = f(sweep_dict, target_value)
-            elif isinstance(env_update, function_type):
-                target_value = env_update(state_dict, sweep_dict, target_value)
-            else:
-                target_value = env_update
-
-            return target_value
-
-        filtered_state_dict = {
-            k: v for k, v in state_dict.items() if k in env_processes.keys()}
-        env_proc_dict = {
-            target_field: env_composition(
-                target_field, state_dict, target_value)
-            for target_field, target_value in filtered_state_dict.items()
+        combine, *transforms = self.run.policy_ops
+        return {
+            signal: reduce(lambda value, transform: transform(value), transforms, reduce(combine, signal_values))
+            for signal, signal_values in values.items()
         }
 
-        for k, v in env_proc_dict.items():
-            state_dict[k] = v
-
-        return state_dict
-
-    # mech_step
-    def partial_state_update(
-        self,
-        sweep_dict: Parameters,
-        sub_step: Substep,
-        sL: List[State],
-        sH: StateHistory,
-        state_funcs: List[StateUpdateFunction],
-        policy_funcs: List[PolicyFunction],
-        env_processes: EnvProcesses,
-        time_step: int,
-        run: int,
-        additional_objs
-    ) -> List[dict[str, object]]:
-
-        if type(additional_objs) == dict:
-            if additional_objs.get('deepcopy_off', False) == True:
-                last_in_obj = copy(sL[-1])
-                if len(additional_objs) == 1:
-                    additional_objs = None 
-                    # XXX: drop the additional objects if only used for deepcopy
-                    # toggling.
+    def apply_env_processes(self, state: State) -> None:
+        params, env_processes = self.run.params, self.run.env_processes
+        updates = {}
+        for variable, value in state.items():
+            if variable not in env_processes:
+                continue
+            process = env_processes[variable]
+            if isinstance(process, list):
+                for f in process:
+                    value = f(params, value)
+            elif callable(process):
+                value = process(state, params, value)
             else:
-                last_in_obj = deepcopy(sL[-1])
-        else:
-            last_in_obj = deepcopy(sL[-1])
-            
-        _input: Dict[str, Any] = self.policy_update_exception(
-            self.get_policy_input(sweep_dict, sub_step, sH, last_in_obj, policy_funcs, additional_objs)
-        )
+                value = process
+            updates[variable] = value
+        state.update(updates)
 
-        def generate_record(state_funcs):
-            def state_scope_tuner(f):
-                lenf = f.__code__.co_argcount
-                if lenf == 5:
-                    return self.state_update_exception(f(sweep_dict, sub_step, sH, last_in_obj, _input))
-                elif lenf == 6:
-                    return self.state_update_exception(f(sweep_dict, sub_step, sH, last_in_obj, _input, additional_objs))
-            for f in state_funcs:
-                yield state_scope_tuner(f)
-
-        def transfer_missing_fields(source, destination):
-            for k in source:
-                if k not in destination:
-                    destination[k] = source[k]
-            del source  
-            return destination
-
-        try:
-            new_state_vars = dict(generate_record(state_funcs))
-        except (ValueError, TypeError):
-            raise ValueError("There is a State Update Function which is not returning an proper tuple")
+    def warn_unknown_variable(self, suf: StateUpdateFunction, variable: str) -> None:
+        if variable not in self.unknown_variables:
+            self.unknown_variables.add(variable)
+            warnings.warn(
+                f"The State Update Function {function_name(suf)} updates {variable!r}, "
+                "which is not in the initial state")
 
 
-        last_in_copy: Dict[str, Any] = transfer_missing_fields(last_in_obj, new_state_vars)
-        last_in_copy: Dict[str, Any] = self.apply_env_proc(sweep_dict, env_processes, last_in_copy)
-        last_in_copy['substep'], last_in_copy['timestep'], last_in_copy['run'] = sub_step, time_step, run
-
-        sL.append(last_in_copy)
-        del last_in_copy
-
-        return sL
-
-    # mech_pipeline - state_update_block
-    def state_update_pipeline(
-        self,
-        sweep_dict: Dict[str, List[object]],
-        simulation_list,
-        configs: List[tuple[list[callable], List[callable]]],
-        env_processes: Dict[str, callable],
-        time_step: int,
-        run: int,
-        additional_objs
-    ) -> List[dict[str, object]]:
-
-        sub_step = 0
-        states_list_copy: List[dict[str, object]] = tuple(simulation_list[-1])
-        genesis_states: Dict[str, object] = states_list_copy[-1].copy()
-#         genesis_states: Dict[str, object] = states_list_copy[-1]
-
-        if len(states_list_copy) == 1:
-            genesis_states['substep'] = sub_step
-
-        del states_list_copy
-        states_list: List[dict[str, object]] = [genesis_states]
-
-        sub_step += 1
-        for [s_conf, p_conf] in configs:
-            states_list: List[dict[str, object]] = self.partial_state_update(
-                sweep_dict, sub_step, states_list, simulation_list, s_conf, p_conf, env_processes, time_step, run,
-                additional_objs
-            )
-            sub_step += 1
-
-        time_step += 1
-
-        return states_list
-
-    # state_update_pipeline
-    def run_pipeline(
-        self,
-        sweep_dict: Dict[str, List[object]],
-        states_list: List[dict[str, object]],
-        configs: List[tuple[list[callable], List[callable]]],
-        env_processes: Dict[str, callable],
-        time_seq: range,
-        run: int,
-        additional_objs
-    ) -> List[list[dict[str, object]]]:
-        time_seq: List[int] = [x + 1 for x in time_seq]
-        simulation_list: List[list[dict[str, object]]] = [states_list]
-
-        for time_step in time_seq:
-            pipe_run: List[dict[str, object]] = self.state_update_pipeline(
-                sweep_dict, simulation_list, configs, env_processes, time_step, run, additional_objs
-            )
-            _, *pipe_run = pipe_run
-            simulation_list.append(pipe_run)
-
-        return simulation_list
-
-    def simulation(
-        self,
-        sweep_dict: SweepableParameters,
-        states_list: StateHistory,
-        configs,
-        env_processes: EnvProcesses,
-        time_seq: TimeSeq,
-        simulation_id: SimulationID,
-        run: int,
-        subset_id: SubsetID,
-        subset_window: SubsetWindow,
-        configured_N: int,
-        # remote_ind
-        additional_objs: Union[None, Dict]=None
-    ):
-        run += 1
-        subset_window.appendleft(subset_id)
-
-        def execute_run(sweep_dict, states_list, configs, env_processes, time_seq, _run) -> List[dict[str, object]]:
-            def generate_init_sys_metrics(genesis_states_list, sim_id, _subset_id, _run, _subset_window):
-                for D in genesis_states_list:
-                    d = D.copy()
-                    d['simulation'], d['subset'], d['run'], d['substep'], d['timestep'] = \
-                        sim_id, _subset_id, _run, 0, 0
-                    yield d
-
-            states_list_copy: List[dict[str, object]] = list(
-                generate_init_sys_metrics(
-                    tuple(states_list), simulation_id, subset_id, run, subset_window)
-            )
-
-            first_timestep_per_run: List[dict[str, object]] = self.run_pipeline(
-                sweep_dict, states_list_copy, configs, env_processes, time_seq, run, additional_objs
-            )
-            del states_list_copy
-
-            return first_timestep_per_run
-
-        pipe_run = flatten(
-            [execute_run(sweep_dict, states_list, configs,
-                         env_processes, time_seq, run)]
-        )
-
-        return pipe_run
+def _state_update(suf: StateUpdateFunction, update: object) -> Tuple[str, Any]:
+    if not isinstance(update, (tuple, list)) or len(update) != 2:
+        raise ValueError(
+            f"The State Update Function {function_name(suf)} must return a (variable, value) tuple, "
+            f"but it returned {short_repr(update)}")
+    return update[0], update[1]

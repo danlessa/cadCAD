@@ -1,271 +1,122 @@
-from typing import Dict, Callable, List, Tuple
-from pandas.core.frame import DataFrame # type: ignore
-from datetime import datetime
-from collections import deque
 from copy import deepcopy
-import pandas as pd # type: ignore
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Union
 
-from cadCAD.utils import key_filter
-from cadCAD.configuration.utils import exo_update_per_ts, configs_as_objs
-from cadCAD.configuration.utils.depreciationHandler import sanitize_partial_state_updates, sanitize_config
-
-
-class Configuration():
-    def __init__(self, user_id, model_id, subset_id, subset_window, sim_config={}, initial_state={}, seeds={}, env_processes={},
-                 exogenous_states={}, partial_state_update_blocks={}, policy_ops=[lambda a, b: a + b],
-                 session_id=0, simulation_id=0, run_id=1, experiment_id=0, exp_window=deque([0, None], 2),
-                 exp_creation_ts=None, **kwargs
-    ) -> None:
-        self.sim_config = sim_config
-        self.initial_state = initial_state
-        self.seeds = seeds
-        self.env_processes = env_processes
-        self.exogenous_states = exogenous_states
-        self.partial_state_update_blocks = partial_state_update_blocks
-        self.policy_ops = policy_ops
-        self.kwargs = kwargs
-
-        self.session_id = session_id  # essentially config id
-
-        self.experiment_id = experiment_id
-        self.user_id = user_id
-        self.model_id = model_id
-        self.exp_creation_ts = exp_creation_ts
-
-        self.labeled_jobs = {}
-        self.simulation_id = simulation_id
-        self.subset_id = subset_id
-        self.run_id = run_id
-
-        self.exp_window = exp_window
-        self.subset_window = subset_window
-
-        sanitize_config(self)
+from cadCAD.configuration.utils import exo_update_per_ts
+from cadCAD.types import ConfigurationDict, EnvProcesses, State, StateUpdateBlocks, StateUpdateFunction
 
 
-class Experiment(object):
-    def __init__(self):
-        self.exp_creation_ts = str(datetime.utcnow())
-        self.configs = []
-        self.sys_configs = []
+def add_signals(a, b):
+    """The default policy aggregation"""
+    return a + b
 
-        self.model_job_map, self.model_job_counts = {}, {}
-        self.model_ids = list(self.model_job_map.keys())
-        self.model_id_queue = []
 
+@dataclass(eq=False)
+class Configuration:
+    """A single run of a model, for one set of parameters."""
+    user_id: str
+    model_id: str
+    session_id: str
+    experiment_id: int
+    simulation_id: int
+    subset_id: int
+    run_id: int
+    sim_config: Dict[str, Any]
+    initial_state: State
+    partial_state_update_blocks: StateUpdateBlocks
+    env_processes: EnvProcesses = field(default_factory=dict)
+    exogenous_states: Mapping[str, StateUpdateFunction] = field(default_factory=dict)
+    policy_ops: Sequence[Callable] = (add_signals,)
+    seeds: Any = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.initial_state:
+            raise ValueError('The initial conditions of the system have not been set')
+
+
+class Experiment:
+    def __init__(self) -> None:
+        self.configs: List[Configuration] = []
+        self.model_ids: List[str] = []
         self.exp_id = 0
         self.simulation_id = -1
-        self.subset_id = 0
-        self.exp_window = deque([self.exp_id, None], 2)
-        self.subset_window = deque([self.subset_id, None], 2)
 
     def append_model(
             self,
-            user_id='cadCAD_user',
-            model_id=None,
-            sim_configs={}, initial_state={}, seeds={}, raw_exogenous_states={}, env_processes={},
-            partial_state_update_blocks={}, policy_ops=[lambda a, b: a + b], _exo_update_per_ts: bool = True, **kwargs
-            # config_list=deepcopy(global_configs)
+            user_id: str = 'cadCAD_user',
+            model_id: Optional[str] = None,
+            sim_configs: Union[ConfigurationDict, List[ConfigurationDict], None] = None,
+            initial_state: Optional[State] = None,
+            seeds: Any = None,
+            raw_exogenous_states: Optional[Mapping[str, StateUpdateFunction]] = None,
+            env_processes: Optional[EnvProcesses] = None,
+            partial_state_update_blocks: Optional[StateUpdateBlocks] = None,
+            policy_ops: Sequence[Callable] = (add_signals,),
+            _exo_update_per_ts: bool = True,
+            **kwargs
     ) -> None:
-        _sim_configs = deepcopy(sim_configs)
-        # self.configs = config_list
+        """
+        Add a model to the experiment, as one configuration for each run of each
+        set of parameters.
+
+        Arguments:
+            sim_configs - the output of `config_sim`
+            seeds - an integer (or a sequence of them) from which the global
+                `numpy.random` and `random` generators are seeded on each run.
+                The runs get distinct streams, which are the same on every
+                execution mode. Any other value is only stored.
+            raw_exogenous_states - State Update Functions that are applied once
+                per timestep
+        """
+        if not sim_configs:
+            raise ValueError("`sim_configs` must be set. Use `config_sim` for creating it")
+        parameter_sets: List[Any] = deepcopy(sim_configs if isinstance(sim_configs, list) else [sim_configs])
+
+        exogenous_states = raw_exogenous_states or {}
+        if _exo_update_per_ts:
+            exogenous_states = exo_update_per_ts(exogenous_states)
+
         self.simulation_id += 1
+        model_id = self._unique_model_id(model_id)
+        blocks: Any = partial_state_update_blocks or []
+        single_run = parameter_sets[0]['N'] == 1
 
-        try:
-            max_runs = _sim_configs[0]['N']
-        except KeyError:
-            max_runs = _sim_configs['N']
+        configs: List[Configuration] = []
+        for subset_id, parameter_set in enumerate(parameter_sets):
+            for run in range(parameter_set['N']):
+                # When there is one run per set of parameters, the runs are numbered across the sweep
+                run_id = len(configs) if single_run else run
+                configs.append(Configuration(
+                    user_id=user_id,
+                    model_id=model_id,
+                    session_id=f"{user_id}={self.simulation_id}_{run_id}",
+                    experiment_id=self.exp_id,
+                    simulation_id=self.simulation_id,
+                    subset_id=subset_id,
+                    run_id=run_id,
+                    sim_config={
+                        **parameter_set,
+                        'simulation_id': self.simulation_id,
+                        'subset_id': subset_id,
+                        'run_id': run_id,
+                    },
+                    initial_state=deepcopy(initial_state or {}),
+                    partial_state_update_blocks=blocks,
+                    env_processes=env_processes or {},
+                    exogenous_states=exogenous_states,
+                    policy_ops=policy_ops,
+                    seeds={} if seeds is None else seeds,
+                ))
 
-        if _exo_update_per_ts is True:
-            exogenous_states = exo_update_per_ts(raw_exogenous_states)
-        else:
-            exogenous_states = raw_exogenous_states
-
-        if isinstance(_sim_configs, dict):
-            _sim_configs = [_sim_configs]
-
-        sim_cnt_local = 0
-        new_sim_configs = []
-        for subset_id, t in enumerate(list(zip(_sim_configs, list(range(len(_sim_configs)))))):
-            sim_config = t[0]
-            sim_config['subset_id'] = subset_id
-            sim_config['subset_window'] = self.subset_window
-            N: int = sim_config['N']
-            for n in range(0, N):
-                sim_config['simulation_id'] = self.simulation_id
-                sim_config['run_id'] = n
-                sim_config['N'] = 1
-                new_sim_configs.append((sim_config.copy()))
-            sim_cnt_local += 1
-
-        if model_id == None:
-            new_model_id = str(len(self.model_ids))
-            if new_model_id in self.model_ids:
-                model_id = f"model@{len(self.model_ids)}"
-            else:
-                model_id = str(new_model_id)
-        elif model_id != None:
-            if model_id in self.model_ids:
-                model_id = f"{model_id}@{len(self.model_ids)}"
-            else:
-                model_id = str(model_id)
-
-        run_id = 0
-        new_model_ids, new_configs = [], []
-        for sim_config in new_sim_configs:
-            subset_id = sim_config['subset_id']
-            sim_config['N'] = run_id + 1
-            if max_runs == 1:
-                sim_config['run_id'] = run_id
-            elif max_runs >= 1:
-                if run_id >= max_runs:
-                    sim_config['N'] = run_id - (max_runs - 1)
-
-            self.exp_window = self.exp_window.copy()
-            config = Configuration(
-                exp_creation_ts=self.exp_creation_ts,
-
-                sim_config=sim_config,
-                initial_state=deepcopy(initial_state),
-                seeds=seeds,
-                exogenous_states=exogenous_states,
-                env_processes=env_processes,
-                partial_state_update_blocks=partial_state_update_blocks,
-                policy_ops=policy_ops,
-
-                # session_id=session_id,
-                user_id=user_id,
-                model_id=model_id,
-                session_id=f"{user_id}={sim_config['simulation_id']}_{sim_config['run_id']}",
-
-                experiment_id=self.exp_id,
-                simulation_id=self.simulation_id,
-                subset_id=subset_id,
-                run_id=sim_config['run_id'],
-
-                exp_window=self.exp_window,
-                subset_window=self.subset_window
-            )
-
-            # self.configs.append(config)
-            new_configs.append(config)
-            new_model_ids.append(model_id)
-            run_id += 1
-        self.configs += new_configs
-        self.model_id_queue += new_model_ids
+        # In place, as `cadCAD.configs` is the list of `cadCAD.experiment`
+        self.configs += configs
+        self.model_ids.append(model_id)
         self.exp_id += 1
-        self.exp_window.appendleft(self.exp_id)
-        self.sys_configs += configs_as_objs(new_configs)
-
-        unique_new_model_ids = list(set(new_model_ids))
-        new_model_job_list = [(model_id, []) for model_id in unique_new_model_ids]
-        for model_id, v in new_model_job_list:
-            if model_id not in self.model_ids:
-                self.model_job_map[model_id] = v
-                self.model_ids.append(model_id)
-            else:
-                except_str = f"""
-                    Error: Duplicate model_id in Experiment - \'{model_id}\' in {self.model_ids}
-                    -- Specify unique model_id for each use of `.append_model` per `Experiment()`
-                """
-                raise Exception(except_str)
-
-        for model_id, job in list(zip(new_model_ids, new_configs)):
-            self.model_job_map[model_id].append(job)
-
-        self.model_job_counts = dict([(k, len(v)) for k, v in self.model_job_map.items()])
 
     append_configs = append_model
 
-
-class Identity:
-    def __init__(self, policy_id: Dict[str, int] = {'identity': 0}) -> None:
-        self.beh_id_return_val = policy_id
-
-    def p_identity(self, var_dict, sub_step, sL, s, **kwargs):
-        return self.beh_id_return_val
-
-    def policy_identity(self, k: str) -> callable:
-        return self.p_identity
-
-    def no_state_identity(self, var_dict, sub_step, sL, s, _input, **kwargs):
-        return None
-
-    def state_identity(self, k: str) -> callable:
-        return lambda var_dict, sub_step, sL, s, _input, **kwargs: (k, s[k])
-
-    # state_identity = cloudpickle.dumps(state_identity)
-
-    def apply_identity_funcs(self,
-                             identity: callable,
-                             df: DataFrame,
-                             cols: List[str]) -> DataFrame:
-        """
-        Apply the identity on each df column, using its self value as the
-        argument.
-        """
-        fill_values = {col: identity(col) for col in cols}
-        filled_df = df.fillna(fill_values)
-        return filled_df
-
-
-class Processor:
-    def __init__(self, id: Identity = Identity()) -> None:
-        self.id = id
-        self.p_identity = id.p_identity
-        self.policy_identity = id.policy_identity
-        self.no_state_identity = id.no_state_identity
-        self.state_identity = id.state_identity
-        self.apply_identity_funcs = id.apply_identity_funcs
-
-    def create_matrix_field(self, partial_state_updates, key: str) -> DataFrame:
-        if key == 'variables':
-            identity = self.state_identity
-        elif key == 'policies':
-            identity = self.policy_identity
-
-        df = pd.DataFrame(key_filter(partial_state_updates, key))
-        filled_df = self.apply_identity_funcs(identity, df, list(df.columns))
-        if len(filled_df) > 0:
-            return filled_df
-        else:
-            return pd.DataFrame({'empty': []})
-
-    def generate_config(self, initial_state, partial_state_updates, exo_proc
-                       ) -> List[tuple[list[callable], List[callable]]]:
-
-        def no_update_handler(bdf, sdf):
-            if (bdf.empty == False) and (sdf.empty == True):
-                bdf_values = bdf.values.tolist()
-                sdf_values = [[self.no_state_identity] * len(bdf_values) for m in range(len(partial_state_updates))]
-                return sdf_values, bdf_values
-            elif (bdf.empty == True) and (sdf.empty == False):
-                sdf_values = sdf.values.tolist()
-                bdf_values = [[self.p_identity] * len(sdf_values) for m in range(len(partial_state_updates))]
-                return sdf_values, bdf_values
-            else:
-                sdf_values = sdf.values.tolist()
-                bdf_values = bdf.values.tolist()
-                return sdf_values, bdf_values
-
-        def only_ep_handler(state_dict):
-            sdf_functions = [
-                lambda var_dict, sub_step, sL, s, _input, **kwargs: (k, v) for k, v in zip(state_dict.keys(), state_dict.values())
-            ]
-            sdf_values = [sdf_functions]
-            bdf_values = [[self.p_identity] * len(sdf_values)]
-            return sdf_values, bdf_values
-
-        if len(partial_state_updates) != 0:
-            # backwards compatibility
-            partial_state_updates = sanitize_partial_state_updates(partial_state_updates)
-
-            bdf = self.create_matrix_field(partial_state_updates, 'policies')
-            sdf = self.create_matrix_field(partial_state_updates, 'variables')
-            sdf_values, bdf_values = no_update_handler(bdf, sdf)
-            zipped_list = list(zip(sdf_values, bdf_values))
-        else:
-            sdf_values, bdf_values = only_ep_handler(initial_state)
-            zipped_list = list(zip(sdf_values, bdf_values))
-
-        return list(map(lambda x: (x[0] + exo_proc, x[1]), zipped_list))
+    def _unique_model_id(self, model_id: Optional[str]) -> str:
+        position = len(self.model_ids)
+        if model_id is None:
+            return f"model@{position}" if str(position) in self.model_ids else str(position)
+        return f"{model_id}@{position}" if model_id in self.model_ids else str(model_id)

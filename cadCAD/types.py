@@ -1,16 +1,18 @@
-from typing import TypedDict, Callable, Union, Dict, List, Tuple, Iterable
-from collections import deque
+from typing import Any, TypedDict, Callable, Union, Dict, List, Tuple, Iterable
 
-State = Dict[str, object]
-Parameters = Dict[str, object]
-SweepableParameters = Dict[str, List[object]]
+State = Dict[str, Any]
+Parameters = Dict[str, Any]
+SweepableParameters = Dict[str, List[Any]]
 Substep = int
 StateHistory = List[List[State]]
-PolicyOutput = Dict[str, object]
-StateVariable = object
+PolicyOutput = Dict[str, Any]
+StateVariable = Any
+StateUpdateTuple = Tuple[str, StateVariable]
 
-PolicyFunction = Callable[[Parameters, Substep, StateHistory, State], PolicyOutput]
-StateUpdateFunction = Callable[[Parameters, Substep, StateHistory, State, PolicyOutput], Tuple[str, StateVariable]]
+# Both kinds of functions may have an extra argument, for the `additional_objs` of the `ExecutionContext`
+PolicyFunction = Callable[..., PolicyOutput]  # (Parameters, Substep, StateHistory, State)
+StateUpdateFunction = Callable[..., StateUpdateTuple]  # (Parameters, Substep, StateHistory, State, PolicyOutput)
+
 
 class StateUpdateBlock(TypedDict):
     policies: Dict[str, PolicyFunction]
@@ -19,23 +21,21 @@ class StateUpdateBlock(TypedDict):
 
 StateUpdateBlocks = List[StateUpdateBlock]
 
+
 class ConfigurationDict(TypedDict):
     T: Iterable # Generator for the timestep variable
     N: int # Number of MC Runs
     M: Union[Parameters, SweepableParameters] # Parameters / List of Parameter to Sweep
 
-TargetValue = object
-EnvProcess: Callable[[State, SweepableParameters, TargetValue], TargetValue]
-EnvProcesses = Dict[str, Callable]
+
+TargetValue = Any
+EnvProcess = Callable[[State, Parameters, TargetValue], TargetValue]
+EnvProcesses = Dict[str, Union[EnvProcess, List[Callable[[Parameters, TargetValue], TargetValue]], TargetValue]]
 TimeSeq = Iterable
 SimulationID = int
 Run = int
 SubsetID = int
-SubsetWindow = Iterable
 N_Runs = int
-
-ExecutorFunction = Callable[[Parameters, StateHistory, StateUpdateBlocks, EnvProcesses, TimeSeq, SimulationID, Run, SubsetID, SubsetWindow, N_Runs], object]
-ExecutionParameter = Tuple[ExecutorFunction, Parameters, StateHistory, StateUpdateBlocks, EnvProcesses, TimeSeq, SimulationID, Run, SubsetID, SubsetWindow, N_Runs]
 
 
 class SessionDict(TypedDict):
@@ -45,4 +45,3 @@ class SessionDict(TypedDict):
     simulation_id: int
     run_id: int
     subset_id: int
-    subset_window: deque

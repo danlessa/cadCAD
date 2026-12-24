@@ -1,5 +1,8 @@
-from funcy import curry
+import warnings
+
 from cadCAD.configuration.utils import ep_time_step, time_step
+
+warnings.warn(f"`{__name__}` is deprecated and will be removed", DeprecationWarning, stacklevel=2)
 
 
 def increment(y, incr_by):
@@ -26,7 +29,7 @@ def update_timestamp(y, timedelta, format):
 
 
 def apply(f, y: str, incr_by: int):
-    return lambda _g, step, sL, s, _input, **kwargs: (y, curry(f)(s[y])(incr_by))
+    return lambda _g, step, sL, s, _input, **kwargs: (y, f(s[y], incr_by))
 
 
 def add(y: str, incr_by):
