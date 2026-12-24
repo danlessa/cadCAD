@@ -365,7 +365,38 @@ def test_configuration_wrapper():
     assert set(df.a) == {1, 2}
 
 
-# --- Package ------------------------------------------------------------------------
+# --- Execution modes and removed names ------------------------------------------------
+
+
+@pytest.mark.parametrize('context', ['dist_proc', 'nope'])
+def test_unknown_execution_modes_are_rejected_up_front(context):
+    with pytest.raises(ValueError, match=context):
+        ExecutionContext(context)
+
+
+def test_executing_without_configurations_is_an_error():
+    with pytest.raises(ValueError, match='configuration'):
+        Executor(ExecutionContext(), [], supress_print=True).execute()
+
+
+@pytest.mark.parametrize('module,name', [
+    ('cadCAD.utils', 'arrange_cols'),
+    ('cadCAD.engine.utils', 'datetime_range'),
+    ('cadCAD.configuration.utils', 'genereate_psubs'),
+])
+def test_unused_helpers_still_import_with_a_deprecation_warning(module, name):
+    import importlib
+    with pytest.warns(DeprecationWarning, match=name):
+        assert callable(getattr(importlib.import_module(module), name))
+
+
+def test_importing_the_package_is_silent():
+    import subprocess
+    import sys
+    code = 'import cadCAD, cadCAD.engine, cadCAD.tools, cadCAD.configuration.utils, cadCAD.engine.utils'
+    done = subprocess.run([sys.executable, '-W', 'error', '-c', code], capture_output=True, text=True)
+    # Third-party packages may warn on import, so only look for our own modules
+    assert 'cadCAD/' not in done.stderr, done.stderr
 
 
 def test_the_version_is_the_one_of_the_package():
@@ -409,6 +440,29 @@ def test_messages_about_a_triggered_function_have_its_name():
 
 def returns_nothing(_p, _ss, _h, _s, _i):
     pass
+
+
+@pytest.mark.parametrize('optional', [{}, {'subset_window': [0, None], 'exp_window': [0, None], 'exp_creation_ts': ''}])
+def test_a_configuration_can_be_created_without_an_experiment(optional):
+    config = cadCAD.configuration.Configuration(
+        user_id='user',
+        model_id='model',
+        subset_id='default',
+        sim_config=config_sim({'N': 1, 'T': range(3), 'M': {'k': 1}}),
+        initial_state={'x': 0},
+        partial_state_update_blocks=[block(x=increment)],
+        **optional
+    )
+    records, _, _ = Executor(ExecutionContext(SINGLE), [config], supress_print=True).execute()
+    assert [r['x'] for r in records] == [0, 1, 2, 3]
+    assert {(r['simulation'], r['subset'], r['run']) for r in records} == {(0, 'default', 2)}
+
+
+def test_a_configuration_accepts_the_positional_arguments_in_the_usual_order():
+    config = cadCAD.configuration.Configuration(
+        'user', 'model', 0, None, config_sim({'N': 1, 'T': range(1), 'M': {}}), {'x': 0}, {}, {}, {}, [block(x=increment)])
+    records, _, _ = Executor(ExecutionContext(SINGLE), [config], supress_print=True).execute()
+    assert records[-1]['x'] == 1
 
 
 def test_the_variables_have_the_same_order_on_every_substep():

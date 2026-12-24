@@ -1,8 +1,11 @@
+import warnings
 from collections import namedtuple
 from inspect import getmembers, ismethod
 from pandas.core.frame import DataFrame
 
-from cadCAD.utils import SilentDF
+from cadCAD._legacy import SilentDF
+
+warnings.warn(f"`{__name__}` is deprecated and will be removed", DeprecationWarning, stacklevel=2)
 
 
 def val_switch(v):

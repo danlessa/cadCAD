@@ -1,71 +1,22 @@
 import os
 import pickle
 import traceback
-from typing import Callable, Collection, Dict, List, Any, Tuple, Sequence
+from typing import Any, Collection, List, Sequence
 
 from multiprocess import Pool, TimeoutError, active_children  # type: ignore
 from multiprocess.pool import RemoteTraceback  # type: ignore
 
 from cadCAD.engine.results import serialize
-from cadCAD.engine.seeding import seeded, spawn_run_seeds
-from cadCAD.types import *
-from cadCAD.utils import flatten
-
-VarDictType = Dict[str, List[object]]
-StatesListsType = List[dict[str, object]]
-ConfigsType = List[tuple[list[callable], List[callable]]]
-EnvProcessesType = Dict[str, callable]
+from cadCAD.engine.simulation import Simulation, SimulationRun
+from cadCAD.types import State
 
 
-def single_proc_exec(
-    simulation_execs: Sequence[ExecutorFunction],
-    var_dict_list: Union[Sequence[Parameters], Parameters],
-    states_lists: Sequence[StateHistory],
-    configs_structs: Sequence[StateUpdateBlocks],
-    env_processes_list: Sequence[EnvProcesses],
-    Ts: Sequence[TimeSeq],
-    SimIDs: Sequence[SimulationID],
-    Ns: Sequence[Run],
-    ExpIDs: Sequence[int],
-    SubsetIDs: Sequence[SubsetID],
-    SubsetWindows: Sequence[SubsetWindow],
-    configured_n: Sequence[N_Runs],
-    additional_objs=None
-) -> List:
-    
-    
-    if not isinstance(var_dict_list, Sequence):
-        var_dict_list = list([var_dict_list])
+def single_proc_exec(runs: Sequence[SimulationRun]) -> List[State]:
+    """Execute the runs one after the other in this process."""
+    return [record for run in runs for record in Simulation(run).execute()]
 
-    raw_params = (
-        simulation_execs, states_lists, configs_structs, env_processes_list,
-        Ts, SimIDs, Ns, SubsetIDs, SubsetWindows, var_dict_list)
-    
-    results: List = []
-    for raw_param in zip(*raw_params):
-        simulation_exec, states_list, config, env_processes, T, sim_id, N, subset_id, subset_window, var_dict = raw_param
-        result = simulation_exec(
-            var_dict, states_list, config, env_processes, T, sim_id, N, subset_id, subset_window, configured_n, additional_objs
-        )
-        results.append(flatten(result))
-    return flatten(results)
 
-def parallelize_simulations(
-    simulation_execs: List[ExecutorFunction],
-    var_dict_list: List[Parameters],
-    states_lists: List[StateHistory],
-    configs_structs: List[StateUpdateBlocks],
-    env_processes_list: List[EnvProcesses],
-    Ts: List[TimeSeq],
-    SimIDs: List[SimulationID],
-    Ns: List[Run],
-    ExpIDs: List[int],
-    SubsetIDs: List[SubsetID],
-    SubsetWindows: List[SubsetWindow],
-    configured_n: List[N_Runs],
-    additional_objs=None
-):
-
+def parallelize_simulations(runs: Sequence[SimulationRun]) -> List[State]:
     """
     Execute the runs in worker processes, with at most one per available CPU.
 
@@ -74,18 +25,11 @@ def parallelize_simulations(
     other than the `numpy.random` and `random` generators, which are seeded on
     each one of them.
     """
-    runs = [
-        (simulation_exec, (*args, configured_n, additional_objs), seed)
-        for simulation_exec, *args, seed in zip(
-            simulation_execs, var_dict_list, states_lists, configs_structs, env_processes_list,
-            Ts, SimIDs, Ns, SubsetIDs, SubsetWindows, spawn_run_seeds(len(configs_structs))
-        )
-    ]
     other_processes = set(active_children())
     with Pool(processes=worker_count(len(runs))) as pool:
         workers = set(active_children()) - other_processes
         outcomes = pool.imap(_execute_in_worker, runs, chunksize=1)
-        results: List = []
+        results: List[State] = []
         for _ in runs:
             records, error, error_traceback = pickle.loads(_next_outcome(outcomes, workers))
             if error is not None:
@@ -107,17 +51,14 @@ def _next_outcome(outcomes: Any, workers: Collection[Any]) -> bytes:
                         "the lack of memory, or by an error on compiled code") from None
 
 
-def _execute_in_worker(run: tuple) -> bytes:
+def _execute_in_worker(run: SimulationRun) -> bytes:
     """
     The records of a run, or its error and the traceback, already serialized.
     The pool would wait forever for a result that is not possible to restore,
     and so nothing is left for it to serialize.
     """
-    simulation_exec, args, seed = run
     try:
-        with seeded(seed):
-            records = flatten(simulation_exec(*args))
-        return serialize((records, None, None))
+        return serialize((Simulation(run).execute(), None, None))
     except (Exception, SystemExit) as error:
         text = ''.join(traceback.format_exception(type(error), error, error.__traceback__))
         return serialize((None, _portable(error), text))
@@ -140,33 +81,3 @@ def available_cpus() -> int:
     if hasattr(os, 'sched_getaffinity'):
         return len(os.sched_getaffinity(0))
     return os.cpu_count() or 1
-
-
-def local_simulations(
-    simulation_execs: List[ExecutorFunction],
-    var_dict_list: List[Parameters],
-    states_lists: List[StateHistory],
-    configs_structs: List[StateUpdateBlocks],
-    env_processes_list: List[EnvProcesses],
-    Ts: List[TimeSeq],
-    SimIDs: List[SimulationID],
-    Ns: List[Run],
-    ExpIDs: List[int],
-    SubsetIDs: List[SubsetID],
-    SubsetWindows: List[SubsetWindow],
-    configured_n: List[N_Runs],
-    additional_objs=None
-    ):
-    config_amt = len(configs_structs)
-
-    if config_amt == 1: # and configured_n != 1
-        return single_proc_exec(
-            simulation_execs, var_dict_list, states_lists, configs_structs, env_processes_list,
-            Ts, SimIDs, Ns, ExpIDs, SubsetIDs, SubsetWindows, configured_n, additional_objs
-        )
-    elif config_amt > 1: # and configured_n != 1
-        return parallelize_simulations(
-            simulation_execs, var_dict_list, states_lists, configs_structs, env_processes_list,
-            Ts, SimIDs, Ns, ExpIDs, SubsetIDs, SubsetWindows, configured_n, additional_objs
-        )
-        # elif config_amt > 1 and configured_n == 1:
