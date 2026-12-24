@@ -9,6 +9,16 @@ The [upgrade guide](documentation/cadCAD-Upgrade-Guide-from-0.5.3.md) has what a
 - Runs that are executed in parallel now draw distinct random numbers. The workers used to start with a copy of the same `numpy.random` state, and so on Linux all the runs of a Monte Carlo simulation could be identical. **Results that were obtained with `numpy.random` on `multi_proc` or `local_proc` modes should be reviewed.**
 - Models without Partial State Update Blocks keep the value of all state variables. The last one used to be reset on each timestep.
 - `sim_config['M']` is `{}` instead of `[{}]` when there are no parameters.
+- `easy_run` does not collect the substeps that it drops. The values are the same, but a column can have a more specific type, such as integer instead of float, when only the dropped rows needed the other one.
+
+### New features
+
+- The `seeds` argument of `Experiment.append_model` (and of `easy_run`) accepts an integer, which makes the random numbers of each run reproducible and independent of the execution mode. Other values are only stored, as before.
+- When a run raises an error, a note on it tells which run it was, on which timestep and substep, and with which parameters. Python versions before 3.11 print it instead.
+- `Executor(..., raise_errors=False)` and `easy_run(..., raise_errors=False)` keep the results of the runs that finished when other ones fail. There is a warning about the ones that failed, which are on `Executor.failed_runs` with their parameters, error and traceback.
+- `Executor` has options for reducing the results: `keep_substeps`, which can be `'last'` or a list of numbers, and `keep_variables`, which `easy_run` also has. Model functions still have access to the complete state and history.
+- `Executor(..., output_dir=...)` writes each run to disk as soon as it finishes, and returns a `StoredRecords` that reads one run at a time. This follows the lazy evaluation that zcstarr proposed on [#352](https://github.com/cadCAD-org/cadCAD/pull/352).
+- `cadCAD.tools.find_state_mutations` and `Executor.find_state_mutations` find the functions that modify the state in place, which are the ones that prevent using `deepcopy_off`.
 
 ### Bugs fixed
 
@@ -48,6 +58,7 @@ The [upgrade guide](documentation/cadCAD-Upgrade-Guide-from-0.5.3.md) has what a
 
 ### Documentation and tests
 
+- There are pages for [`cadCAD.tools`](documentation/Tools.md) and [`cadCAD.diagram`](documentation/Diagrams.md) ([#326](https://github.com/cadCAD-org/cadCAD/issues/326)), which have their examples executed by the tests.
 - The expected results of the tests are JSON files instead of pickles ([#324](https://github.com/cadCAD-org/cadCAD/issues/324)). Two of the tests that use them compared one file with another, and now execute cadCAD.
 - The test coverage is on the summary of each CI execution ([#346](https://github.com/cadCAD-org/cadCAD/issues/346)).
 - The test that imports cadCAD on a notebook is skipped when Jupyter is not installed ([#353](https://github.com/cadCAD-org/cadCAD/issues/353)), and fails when the notebook does. It used to read a file from the repository.

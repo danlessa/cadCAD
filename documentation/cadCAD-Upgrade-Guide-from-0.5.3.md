@@ -23,8 +23,8 @@ each process has its own copy of it.
 
 | On the model | What happens now | What to do |
 |--------------|------------------|------------|
-| `np.random.seed(42)` before a parallel execution | The numbers are not the ones of 0.5.3. They are now the same every time, while 0.5.3 only repeated them on a new Python session | Nothing |
-| `deepcopy_off` on a parallel mode | It was ignored, and now has an effect | Check that no function modifies the state in place |
+| `np.random.seed(42)` before a parallel execution | The numbers are not the ones of 0.5.3. They are now the same every time, while 0.5.3 only repeated them on a new Python session | Prefer the `seeds` argument, which does not depend on the execution mode |
+| `deepcopy_off` on a parallel mode | It was ignored, and now has an effect | Check the model with [`find_state_mutations`](Tools.md#running-a-model-faster) |
 | A State Update Function that returns another variable than its key, or one that is not in the initial state | The same as before, with a warning | Fix the key or the name |
 | A State Update Function that raises a `ValueError` or a `TypeError` | The original error, instead of one about its return value | Update any code that depends on the message |
 | `sim_config['M']` without parameters | `{}` instead of `[{}]` | Update any code that reads it |
@@ -58,3 +58,12 @@ The helper functions that cadCAD does not use still work, with a `DeprecationWar
 model. The other ones are the `cadCAD.utils.sys_config` and `cadCAD.configuration.utils.userDefinedObject` modules.
 
 To find them, execute the model with `python -W default::DeprecationWarning model.py`.
+
+## What is new
+
+Everything below is optional, and the default is the behaviour of 0.5.3:
+
+* [`seeds`](README.md#random-numbers): the same random numbers on every execution mode
+* [`raise_errors=False`](Simulation_Execution.md#errors): keep the runs that finished when other ones fail
+* [`keep_substeps`, `keep_variables` and `output_dir`](Simulation_Execution.md#large-results): use less memory
+* [`find_state_mutations`](Simulation_Execution.md#additional-objects): find out whether `deepcopy_off` is safe

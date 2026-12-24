@@ -63,6 +63,8 @@ pip3 install dist/*.whl
 * [Policy Aggregation](documentation/Policy_Aggregation.md)
 * [Parameter Sweep](documentation/System_Model_Parameter_Sweep.md)
 * [Display System Model Configurations](documentation/System_Configuration.md)
+* [Tools: running, sweeping and profiling models with less code](documentation/Tools.md)
+* [Diagrams of a model](documentation/Diagrams.md)
 * [Upgrade Guide from 0.5.3](documentation/cadCAD-Upgrade-Guide-from-0.5.3.md)
 
 ## 3. Connect:
