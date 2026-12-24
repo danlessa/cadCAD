@@ -1,9 +1,8 @@
-import pandas as pd # type: ignore
 from testing.models import policy_aggregation as policy_agg
-from testing.results_comparison import dataframe_difference
 from cadCAD.engine import ExecutionMode, ExecutionContext, Executor
 from testing.results_comparison import dataframe_difference, compare_results_pytest
 import pytest
+from testing.utils import comparable, read_expected_results
 
 @pytest.fixture
 def PolicyAggregation():
@@ -12,8 +11,8 @@ def PolicyAggregation():
     run = Executor(exec_context=exec_ctx, configs=policy_agg.exp.configs)
     raw_result, _, _ = run.execute()
 
-    result_df = pd.DataFrame(raw_result)
-    expected_df = pd.read_pickle("expected_results/policy_agg_4.pkl")
+    result_df = comparable(raw_result)
+    expected_df = read_expected_results('policy_aggregation')
     result_diff = dataframe_difference(result_df, expected_df)
     return result_diff
 

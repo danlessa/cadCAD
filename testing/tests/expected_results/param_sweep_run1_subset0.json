@@ -1,0 +1,17 @@
+[
+{"policies": {"gamma": 3, "omega": 7}, "sweeped": {"beta": 2, "gamma": 3}, "alpha": 1, "beta": 2, "subset": 0, "run": 1, "timestep": 1, "substep": 1, "simulation": 0},
+{"policies": {"gamma": 3, "omega": 7}, "sweeped": {"beta": 2, "gamma": 3}, "alpha": 1, "beta": 2, "subset": 0, "run": 1, "timestep": 1, "substep": 2, "simulation": 0},
+{"policies": {"gamma": 3, "omega": 7}, "sweeped": {"beta": 2, "gamma": 3}, "alpha": 1, "beta": 2, "subset": 0, "run": 1, "timestep": 1, "substep": 3, "simulation": 0},
+{"policies": {"gamma": 3, "omega": 7}, "sweeped": {"beta": 2, "gamma": 3}, "alpha": 1, "beta": 2, "subset": 0, "run": 1, "timestep": 2, "substep": 1, "simulation": 0},
+{"policies": {"gamma": 3, "omega": 7}, "sweeped": {"beta": 2, "gamma": 3}, "alpha": 1, "beta": 2, "subset": 0, "run": 1, "timestep": 2, "substep": 2, "simulation": 0},
+{"policies": {"gamma": 3, "omega": 7}, "sweeped": {"beta": 2, "gamma": 3}, "alpha": 1, "beta": 2, "subset": 0, "run": 1, "timestep": 2, "substep": 3, "simulation": 0},
+{"policies": {"gamma": 3, "omega": 7}, "sweeped": {"beta": 2, "gamma": 3}, "alpha": 1, "beta": 2, "subset": 0, "run": 1, "timestep": 3, "substep": 1, "simulation": 0},
+{"policies": {"gamma": 3, "omega": 7}, "sweeped": {"beta": 2, "gamma": 3}, "alpha": 1, "beta": 2, "subset": 0, "run": 1, "timestep": 3, "substep": 2, "simulation": 0},
+{"policies": {"gamma": 3, "omega": 7}, "sweeped": {"beta": 2, "gamma": 3}, "alpha": 1, "beta": 2, "subset": 0, "run": 1, "timestep": 3, "substep": 3, "simulation": 0},
+{"policies": {"gamma": 3, "omega": 7}, "sweeped": {"beta": 2, "gamma": 3}, "alpha": 1, "beta": 2, "subset": 0, "run": 1, "timestep": 4, "substep": 1, "simulation": 0},
+{"policies": {"gamma": 3, "omega": 7}, "sweeped": {"beta": 2, "gamma": 3}, "alpha": 1, "beta": 2, "subset": 0, "run": 1, "timestep": 4, "substep": 2, "simulation": 0},
+{"policies": {"gamma": 3, "omega": 7}, "sweeped": {"beta": 2, "gamma": 3}, "alpha": 1, "beta": 2, "subset": 0, "run": 1, "timestep": 4, "substep": 3, "simulation": 0},
+{"policies": {"gamma": 3, "omega": 7}, "sweeped": 2, "alpha": 1, "beta": 2, "subset": 0, "run": 1, "timestep": 5, "substep": 1, "simulation": 0},
+{"policies": {"gamma": 3, "omega": 7}, "sweeped": 2, "alpha": 1, "beta": 2, "subset": 0, "run": 1, "timestep": 5, "substep": 2, "simulation": 0},
+{"policies": {"gamma": 3, "omega": 7}, "sweeped": 2, "alpha": 1, "beta": 2, "subset": 0, "run": 1, "timestep": 5, "substep": 3, "simulation": 0}
+]

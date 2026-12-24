@@ -1,0 +1,12 @@
+[
+{"policies": {}, "s1": 0, "subset": 0, "run": 1, "timestep": 0, "substep": 0, "simulation": 0},
+{"policies": {"policy1": 2, "policy2": 4}, "s1": 1, "subset": 0, "run": 1, "timestep": 1, "substep": 1, "simulation": 0},
+{"policies": {"policy1": 8, "policy2": 8}, "s1": 2, "subset": 0, "run": 1, "timestep": 1, "substep": 2, "simulation": 0},
+{"policies": {"policy1": 4, "policy2": 8, "policy3": 12}, "s1": 3, "subset": 0, "run": 1, "timestep": 1, "substep": 3, "simulation": 0},
+{"policies": {"policy1": 2, "policy2": 4}, "s1": 4, "subset": 0, "run": 1, "timestep": 2, "substep": 1, "simulation": 0},
+{"policies": {"policy1": 8, "policy2": 8}, "s1": 5, "subset": 0, "run": 1, "timestep": 2, "substep": 2, "simulation": 0},
+{"policies": {"policy1": 4, "policy2": 8, "policy3": 12}, "s1": 6, "subset": 0, "run": 1, "timestep": 2, "substep": 3, "simulation": 0},
+{"policies": {"policy1": 2, "policy2": 4}, "s1": 7, "subset": 0, "run": 1, "timestep": 3, "substep": 1, "simulation": 0},
+{"policies": {"policy1": 8, "policy2": 8}, "s1": 8, "subset": 0, "run": 1, "timestep": 3, "substep": 2, "simulation": 0},
+{"policies": {"policy1": 4, "policy2": 8, "policy3": 12}, "s1": 9, "subset": 0, "run": 1, "timestep": 3, "substep": 3, "simulation": 0}
+]
