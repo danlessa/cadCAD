@@ -1,5 +1,5 @@
 import types
-from typing import Any, Collection, Dict, Union
+from typing import Any, Collection, Dict, Optional, Union
 
 import pandas as pd  # type: ignore
 
@@ -50,7 +50,8 @@ def easy_run(
     deepcopy_off=False,
     supress_print=False,
     seeds: Any = None,
-    raise_errors: bool = True
+    raise_errors: bool = True,
+    keep_variables: Optional[Collection[str]] = None
 ) -> pd.DataFrame:
     """
     Run cadCAD simulations without headaches.
@@ -63,6 +64,8 @@ def easy_run(
             See `Experiment.append_model`
         raise_errors - whether an error on a run stops the execution. When
             false, the runs that failed are only missing from the output
+        keep_variables - names of the state variables to have on the output.
+            By default, all of them
     """
     if exec_mode not in EXEC_MODES:
         raise ValueError(f"Invalid exec_mode {exec_mode!r}. It must be one of {', '.join(EXEC_MODES)}")
@@ -79,7 +82,14 @@ def easy_run(
 
     # Execute the cadCAD experiment
     exec_context = ExecutionContext(EXEC_MODES[exec_mode], additional_objs={'deepcopy_off': deepcopy_off})
-    executor = Executor(exec_context, configs, supress_print=supress_print, raise_errors=raise_errors)
+    executor = Executor(
+        exec_context,
+        configs,
+        supress_print=supress_print,
+        raise_errors=raise_errors,
+        keep_substeps='last' if drop_substeps else None,
+        keep_variables=keep_variables,
+    )
     records, _, _ = executor.execute()
     if len(executor.failed_runs) == len(configs):
         executor.failed_runs[0].raise_error()
@@ -88,10 +98,13 @@ def easy_run(
     df = pd.DataFrame(records)
 
     if drop_substeps:
-        # Drop all intermediate substeps
-        first_ind = (df.substep == 0) & (df.timestep == 0)
-        last_ind = df.substep == max(df.substep)
-        df = df.loc[first_ind | last_ind].copy()
+        # Label the rows by their position among all substeps, including the dropped ones
+        n_substeps = max(len(psubs), 1)
+        n_runs = len(configs) - len(executor.failed_runs)
+        df.index = pd.Index([
+            run * (N_timesteps * n_substeps + 1) + timestep * n_substeps
+            for run in range(n_runs) for timestep in range(N_timesteps + 1)
+        ])
 
     if assign_params is not False:
         selected_params = configs[0].sim_config['M'].keys()

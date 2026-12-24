@@ -6,10 +6,10 @@ from dataclasses import dataclass
 from reprlib import Repr
 from typing import Any, Collection, Generator, List, NoReturn, Sequence, Union
 
-import dill  # type: ignore
 from multiprocess import Pool, TimeoutError, active_children  # type: ignore
 from multiprocess.pool import RemoteTraceback  # type: ignore
 
+from cadCAD.engine.results import serialize
 from cadCAD.engine.simulation import Simulation, SimulationRun
 from cadCAD.types import Parameters, State
 
@@ -105,18 +105,11 @@ def _execute_in_worker(run: SimulationRun) -> bytes:
     """
     simulation = Simulation(run)
     try:
-        return _dumps(simulation.execute())
+        return serialize(simulation.execute())
     except (Exception, SystemExit) as error:
         failed = _failed_run(simulation, error)
         failed.error = _portable(error)
-        return _dumps(failed)
-
-
-def _dumps(value: Any) -> bytes:
-    try:
-        return pickle.dumps(value, protocol=pickle.HIGHEST_PROTOCOL)
-    except Exception:  # Slower, but it supports objects such as a lambda
-        return dill.dumps(value)
+        return serialize(failed)
 
 
 def _failed_run(simulation: Simulation, error: BaseException) -> FailedRun:
@@ -136,7 +129,7 @@ def _failed_run(simulation: Simulation, error: BaseException) -> FailedRun:
 def _portable(error: BaseException) -> BaseException:
     """The error, or a substitute if it can't be sent to another process."""
     try:
-        pickle.loads(_dumps(error))
+        pickle.loads(serialize(error))
         return error
     except Exception:
         return RuntimeError(f"{type(error).__qualname__}: {error}")

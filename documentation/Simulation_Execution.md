@@ -58,6 +58,41 @@ for failed in simulation.failed_runs:
 `raw_system_events` only has the runs that finished, while `tensor_field` and `sessions` always have one item per 
 Configuration.
 
+#### Large results
+By default, the results have every state variable on every substep. There are options for keeping only a part of them:
+
+```python
+simulation = Executor(
+    exec_context=local_mode_ctx,
+    configs=exp.configs,
+    keep_substeps='last',       # Or a list of substep numbers
+    keep_variables=['s1', 's2'],
+)
+```
+
+The initial state and the `simulation`, `subset`, `run`, `substep` and `timestep` columns are always kept. The policies 
+and State Update Functions still have access to all variables and to the complete history. This means that the process 
+that executes a run needs memory for all of its records until it finishes.
+
+For results that do not fit in memory, `output_dir` writes each run to a file as soon as it finishes. It must be a new or 
+empty directory. The runs that finished are kept there even if a later one fails:
+
+```python
+import pandas as pd
+from cadCAD.engine.results import StoredRecords
+
+simulation = Executor(exec_context=local_mode_ctx, configs=exp.configs, output_dir='results')
+records, tensor_field, sessions = simulation.execute()
+
+for run in records.runs(): # Reads one run at a time
+    df = pd.DataFrame(run)
+
+records = StoredRecords('results') # Later on, or after an error
+df = pd.DataFrame(records) # Everything
+```
+
+The files use the `pickle` format, as the state can have any Python object. Only load files that you trust.
+
 ### 4. *Execute Simulation & Produce System Event Dataset*
 A Simulation execution produces a System Event Dataset and the Tensor Field applied to initial states used to create it.
 

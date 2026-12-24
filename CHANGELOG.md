@@ -7,10 +7,13 @@
 - Runs that are executed in parallel now draw distinct random numbers. The workers used to start with a copy of the same `numpy.random` state, and so on Linux all the runs of a Monte Carlo simulation could be identical. **Results that were obtained with `numpy.random` on `multi_proc` or `local_proc` modes should be reviewed.**
 - Models without Partial State Update Blocks keep the value of all state variables. The last one used to be reset on each timestep.
 - `sim_config['M']` is `{}` instead of `[{}]` when there are no parameters.
+- `easy_run` does not collect the substeps that it drops. The values are the same, but a column can have a more specific type, such as integer instead of float, when only the dropped rows needed the other one.
 
 ### New features
 
 - The `seeds` argument of `Experiment.append_model` (and of `easy_run`) accepts an integer, which makes the random numbers of each run reproducible and independent of the execution mode. Other values are only stored, as before.
+- `Executor` has options for reducing the results: `keep_substeps`, which can be `'last'` or a list of numbers, and `keep_variables`, which `easy_run` also has. Model functions still have access to the complete state and history.
+- `Executor(..., output_dir=...)` writes each run to disk as soon as it finishes, and returns a `StoredRecords` that reads one run at a time. This follows the lazy evaluation that zcstarr proposed on [#352](https://github.com/cadCAD-org/cadCAD/pull/352).
 - `config_sim` accepts constants next to parameter sweeps, and an empty `M`.
 - Any callable can be a policy or a State Update Function, including `functools.partial` and objects with a `__call__` method.
 - `easy_run` supports `exec_mode='multi'`.

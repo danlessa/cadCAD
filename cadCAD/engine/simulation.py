@@ -2,10 +2,12 @@ import warnings
 from copy import copy, deepcopy
 from dataclasses import dataclass
 from functools import reduce
+from pathlib import Path
 from reprlib import repr as short_repr
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 from cadCAD.configuration.blocks import CompiledBlock
+from cadCAD.engine.results import Selection, store
 from cadCAD.engine.seeding import RunSeed, seeded
 from cadCAD.types import EnvProcesses, Parameters, State, StateHistory, StateUpdateFunction
 from cadCAD.utils import function_name, with_additional_objs
@@ -25,6 +27,8 @@ class SimulationRun:
     seed: Optional[RunSeed] = None
     deepcopy_off: bool = False
     additional_objs: Any = None
+    selection: Selection = Selection()
+    output_file: Optional[Path] = None
 
 
 class Simulation:
@@ -45,10 +49,17 @@ class Simulation:
         self.substep = 0
 
     def execute(self) -> List[State]:
-        """Execute the run, returning one record for the initial state and one per substep."""
+        """
+        Execute the run, returning one record for the initial state and one per
+        substep. If there is an output file, they are written to it instead.
+        """
         with seeded(self.run.seed):
             history = self.execute_timesteps()
-        return [record for timestep in history for record in timestep]
+        records = self.run.selection.apply(history)
+        if self.run.output_file is None:
+            return records
+        store(records, self.run.output_file)
+        return []
 
     def execute_timesteps(self) -> StateHistory:
         genesis = {
