@@ -25,7 +25,7 @@
 ### Bugs fixed
 
 - `multi_proc` executes the runs and the parameter sweep of a model in parallel. Only distinct models were. It also starts at most one process per CPU, instead of one per configuration.
-- The parallel modes do not wait forever when a model raises an exception that can't be unpickled, exits the program, or has a worker process killed by the operating system, such as for lack of memory.
+- The parallel modes do not wait forever when a model raises an exception that can't be unpickled, exits the program, or has a worker process killed by the operating system, such as for lack of memory. An exception that can't be unpickled is replaced by a `RuntimeError` with its name, message and traceback.
 - `additional_objs`, including `deepcopy_off`, are not ignored on `multi_proc` mode.
 - `additional_objs` are only passed to the functions that have an argument for them. `easy_run` failed when there was a single configuration, as well as any model with blocks that have no policies.
 - `raw_exogenous_states` works, and is updated once per timestep on models with any number of blocks.
@@ -39,6 +39,8 @@
 - The test that imports cadCAD on a notebook is skipped when Jupyter is not installed ([#353](https://github.com/cadCAD-org/cadCAD/issues/353)), and fails when the notebook does. It used to read a file from the repository.
 - `profile_run` does not modify the initial state, and executes the model when `profile_substeps=False`.
 - `visualize_substep_impact` is not empty when `relative=True`, which is the default.
+- `visualize_substep_impact` and `visualize_elapsed_time_per_ts` tell the runs of a parameter sweep apart. They failed, or mixed them up, when there were several runs for each set of parameters.
+- The example notebooks use the modules that are on this package, instead of the older `cadCAD_tools` and `cadCAD_diagram` ones.
 - `easy_run` accepts a list of names on `assign_params`, and `use_label` together with `drop_substeps`.
 - The execution does not modify the Partial State Update Blocks and the `sim_config` of the user.
 - The package does not install the `testing` and `documentation` packages, and does not depend on `funcy`, `pathos`, `pytz` and `six`.

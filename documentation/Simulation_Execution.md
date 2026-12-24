@@ -87,6 +87,10 @@ for failed in simulation.failed_runs:
 `raw_system_events` only has the runs that finished, while `tensor_field` and `sessions` always have one item per 
 Configuration.
 
+On the parallel modes there are two exceptions. An error that can't be sent between processes becomes a `RuntimeError` 
+with its name and message. And if the operating system kills a worker process, usually for lack of memory, then the 
+execution always stops, even with `raise_errors=False`. The `output_dir` option below keeps the runs that had finished.
+
 #### Large results
 By default, the results have every state variable on every substep. There are options for keeping only a part of them:
 

@@ -1,4 +1,5 @@
 """Smoke tests for the features that depend on optional packages."""
+import pandas as pd  # type: ignore
 import pytest
 
 from cadCAD.configuration import Experiment
@@ -53,3 +54,17 @@ def test_profiling_plots(relative, use_label):
     assert set(figure.data[0].x) == expected
     if relative:
         assert all(0 < share < 1 for share in figure.data[0].y)
+
+
+def test_profiling_plots_tell_the_runs_of_a_sweep_apart():
+    pytest.importorskip('plotly')
+    from cadCAD.tools.profiling.visualizations import visualize_elapsed_time_per_ts, visualize_substep_impact
+
+    # On each run, the block takes as many seconds as its parameter
+    index = [(subset, run, t, substep) for subset in (0, 1) for run in (1, 2) for t in (1, 2) for substep in (1, 2, 3)]
+    df = pd.DataFrame(index, columns=['subset', 'run', 'timestep', 'substep']).assign(simulation=0)
+    df['run_time'] = 100 * df.run + (df.subset + 1) * (2 * df.timestep + (df.substep > 1))
+
+    elapsed = visualize_elapsed_time_per_ts(df).data[0]
+    assert sorted(zip(elapsed.x, elapsed.y)) == [(1, 1), (1, 1), (1, 2), (1, 2), (2, 3), (2, 3), (2, 6), (2, 6)]
+    assert len(visualize_substep_impact(df, relative=False).data) == 1

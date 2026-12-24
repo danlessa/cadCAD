@@ -6,7 +6,7 @@ from tqdm.auto import tqdm  # type: ignore
 
 
 def visualize_elapsed_time_per_ts(df: pd.DataFrame, relative=False) -> Figure:
-    indexes = ['simulation', 'run', 'timestep', 'substep']
+    indexes = ['simulation', 'subset', 'run', 'timestep', 'substep']
 
     z_df = df.set_index(indexes)
     first_time = z_df.query(
@@ -35,7 +35,7 @@ def visualize_elapsed_time_per_ts(df: pd.DataFrame, relative=False) -> Figure:
 
 
 def visualize_substep_impact(df: pd.DataFrame, relative=True, **kwargs) -> Figure:
-    indexes = ['simulation', 'run', 'timestep', 'substep']
+    indexes = ['simulation', 'subset', 'run', 'timestep', 'substep']
 
     new_df = df.copy()
     new_df = new_df.assign(psub_time=np.nan).set_index(indexes)

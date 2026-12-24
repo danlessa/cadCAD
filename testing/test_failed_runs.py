@@ -1,11 +1,13 @@
 """What happens to an execution when some of its runs raise an error."""
 import os
+import signal
 import subprocess
 import sys
 import textwrap
 import warnings
 from pathlib import Path
 
+import multiprocess  # type: ignore
 import pytest
 
 import cadCAD
@@ -15,6 +17,7 @@ from cadCAD.engine import ExecutionContext, ExecutionMode, Executor
 from cadCAD.tools import easy_run
 
 MODES = [ExecutionMode.single_mode, ExecutionMode.multi_mode]
+START_METHODS = multiprocess.get_all_start_methods()
 
 
 class CustomError(Exception):
@@ -31,6 +34,14 @@ def divide(params, _ss, _h, state, _i):
 
 def raise_custom_error(_p, _ss, _h, _s, _i):
     raise CustomError(3, 'boom')
+
+
+def exit_program(_p, _ss, _h, _s, _i):
+    sys.exit(3)
+
+
+def killed(_p, _ss, _h, _s, _i):
+    os.kill(os.getpid(), signal.SIGKILL)
 
 
 def unpicklable(params, _ss, _h, _s, _i):
@@ -97,40 +108,38 @@ def test_a_state_that_cannot_leave_the_worker_is_a_failure_of_its_run():
     assert {r['subset'] for r in records} == {0, 2}
 
 
-def run_script(body: str) -> subprocess.CompletedProcess:
-    """Run a model on another process, so that one that never ends makes the test fail instead of blocking it."""
-    script = textwrap.dedent('''
-        import os, signal, sys
-        from testing.test_failed_runs import executor, raise_custom_error
-
-        def exit_program(_p, _ss, _h, _s, _i):
-            sys.exit(3)
-
-        def killed(_p, _ss, _h, _s, _i):
-            os.kill(os.getpid(), signal.SIGKILL)
+def execute_on_another_process(function, start_method) -> subprocess.CompletedProcess:
+    """So that an execution that never ends makes the test fail, instead of blocking it."""
+    script = textwrap.dedent(f'''
+        import multiprocess
+        from testing import test_failed_runs as models
 
         if __name__ == '__main__':
-            executor(%s, 'multi_proc').execute()
-    ''') % body
+            multiprocess.set_start_method({start_method!r})
+            models.executor(models.{function.__name__}, 'multi_proc').execute()
+    ''')
     paths = [str(Path(cadCAD.__file__).parents[1]), str(Path(__file__).parents[1])]
     return subprocess.run([sys.executable, '-c', script], capture_output=True, text=True, timeout=60,
                           env={**os.environ, 'PYTHONPATH': os.pathsep.join(paths)})
 
 
-def test_an_exception_that_cannot_be_unpickled_does_not_block_the_execution():
-    result = run_script('raise_custom_error')
+@pytest.mark.parametrize('start_method', START_METHODS)
+def test_an_exception_that_cannot_be_unpickled_does_not_block_the_execution(start_method):
+    result = execute_on_another_process(raise_custom_error, start_method)
     assert result.returncode == 1
     assert 'RuntimeError: CustomError: 3: boom' in result.stderr
     assert 'in raise_custom_error' in result.stderr
 
 
-def test_exiting_from_a_model_does_not_block_the_execution():
-    assert run_script('exit_program').returncode == 3
+@pytest.mark.parametrize('start_method', START_METHODS)
+def test_exiting_from_a_model_does_not_block_the_execution(start_method):
+    assert execute_on_another_process(exit_program, start_method).returncode == 3
 
 
 @pytest.mark.skipif(os.name == 'nt', reason='uses POSIX signals')
-def test_a_killed_worker_does_not_block_the_execution():
-    result = run_script('killed')
+@pytest.mark.parametrize('start_method', START_METHODS)
+def test_a_killed_worker_does_not_block_the_execution(start_method):
+    result = execute_on_another_process(killed, start_method)
     assert result.returncode == 1
     assert 'A worker process was terminated (exit code -9)' in result.stderr
 
