@@ -1,10 +1,8 @@
-import pandas as pd
-from tabulate import tabulate
 from testing.results_comparison import dataframe_difference, compare_results_pytest
 from cadCAD import configs
 from cadCAD.engine import ExecutionMode, ExecutionContext, Executor
 import pytest
-from testing.utils import EXPECTED_RESULTS_PATH
+from testing.utils import comparable, read_expected_results
 
 
 @pytest.fixture
@@ -14,8 +12,8 @@ def empty_experiment():
     run = Executor(exec_context=exec_ctx, configs=configs)
     raw_result, _, _ = run.execute()
 
-    result_df = pd.DataFrame(raw_result)
-    expected_df = pd.read_pickle(EXPECTED_RESULTS_PATH / "param_sweep_4.pkl")
+    result_df = comparable(raw_result)
+    expected_df = read_expected_results('param_sweep')
     return dataframe_difference(result_df, expected_df)
 
 

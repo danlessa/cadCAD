@@ -85,4 +85,11 @@ jobs:
 
     - name: Run tests
       run: |
-        python -m pytest
+        python -m pytest --cov=cadCAD --cov-report=term-missing:skip-covered
+
+    # It does not include the code that runs on the worker processes of the parallel modes
+    - name: Add the test coverage to the summary
+      if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+      run: |
+        echo "## Test coverage" >> "$GITHUB_STEP_SUMMARY"
+        python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"

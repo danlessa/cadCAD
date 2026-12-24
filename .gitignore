@@ -40,3 +40,8 @@ simulations/poc/local/
 simulations/regression_tests/poc
 simulations/regression_tests/poc_configs
 dist/*
+
+# Test coverage
+.coverage
+.coverage.*
+htmlcov/

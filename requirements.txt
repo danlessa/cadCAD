@@ -13,6 +13,7 @@ plotly>=5.0.0
 
 # Tests and builds
 pytest>=7.4.3
+pytest-cov>=4.1.0
 tabulate>=0.8.7
 setuptools>=69.0.2
 wheel>=0.38.1
