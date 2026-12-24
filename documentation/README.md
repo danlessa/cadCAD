@@ -78,9 +78,17 @@ in the simulation. In other words, for how long do they want to simulate the sys
 
 ### N - Number of Runs
 
-cadCAD facilitates running multiple simulations of the same system sequentially, reporting the results of all those 
+cadCAD facilitates running multiple simulations of the same system, reporting the results of all those 
 runs in a single dataset. This is especially helpful for running 
 [Monte Carlo Simulations](https://github.com/cadCAD-org/demos/blob/master/tutorials/robots_and_marbles/robot-marbles-part-4/robot-marbles-part-4.ipynb).
+
+#### Random Numbers
+
+Each run draws different numbers from the global generators (`numpy.random` and `random`). Calling `np.random.seed(42)` 
+before the execution makes them reproducible, but the results depend on the [Execution Mode](Simulation_Execution.md).
+
+**Beware:** do not use a generator that is created outside of the policies and State Update Functions, such as a global 
+`rng = np.random.default_rng(42)`. Each process has its own copy of it, and so different runs may draw the same numbers.
 
 ### M - Parameters of the System
 

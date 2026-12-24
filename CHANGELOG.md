@@ -1,5 +1,46 @@
 # Changelog:
 
+## Unreleased
+
+The [upgrade guide](documentation/cadCAD-Upgrade-Guide-from-0.5.3.md) has what a model may need to change.
+
+### Changes in results
+
+- Runs that are executed in parallel now draw distinct random numbers. The workers used to start with a copy of the same `numpy.random` state, and so on Linux all the runs of a Monte Carlo simulation could be identical. **Results that were obtained with `numpy.random` on `multi_proc` or `local_proc` modes should be reviewed.**
+- Models without Partial State Update Blocks keep the value of all state variables. The last one used to be reset on each timestep.
+- `sim_config['M']` is `{}` instead of `[{}]` when there are no parameters.
+
+### Bugs fixed
+
+- `multi_proc` executes the runs and the parameter sweep of a model in parallel. Only distinct models were. It also starts at most one process per CPU, instead of one per configuration.
+- The parallel modes do not wait forever when a model raises an exception that can't be unpickled, exits the program, or has a worker process killed by the operating system, such as for lack of memory. An exception that can't be unpickled is replaced by a `RuntimeError` with its name, message and traceback.
+- `additional_objs`, including `deepcopy_off`, are not ignored on `multi_proc` mode.
+- `additional_objs` are only passed to the functions that have an argument for them. `easy_run` failed when there was a single configuration, as well as any model with blocks that have no policies.
+- `raw_exogenous_states` works, and is updated once per timestep on models with any number of blocks.
+- Any callable can be a policy, a State Update Function or an environmental process, including `functools.partial` and objects with a `__call__` method.
+- `config_sim` accepts constants next to parameter sweeps, and an empty `M`. They raised an error.
+- `access_block` does not add the fields of earlier calls to the exclusion list.
+- `generic_suf` works on Python versions before 3.14.
+- Models on which no block has State Update Functions can be executed.
+- Errors raised inside of a State Update Function are not replaced by one about its return value. When the return value of a function is invalid, then the error has its name, including when it is behind a trigger.
+- There is a warning when a State Update Function updates a variable that is not in the initial state.
+- There is a warning when a State Update Function is assigned to a variable on its block, but updates another one. The variable that it returns is still the one that is updated ([#259](https://github.com/cadCAD-org/cadCAD/issues/259)).
+- `cadCAD.__version__` is defined ([#362](https://github.com/cadCAD-org/cadCAD/issues/362)).
+- `easy_run` supports `exec_mode='multi'`, a list of names on `assign_params`, and `use_label` together with `drop_substeps`.
+- `profile_run` does not modify the initial state, and executes the model when `profile_substeps=False`.
+- `visualize_substep_impact` is not empty when `relative=True`, which is the default.
+- `visualize_substep_impact` and `visualize_elapsed_time_per_ts` tell the runs of a parameter sweep apart. They failed, or mixed them up, when there were several runs for each set of parameters.
+- `cadCAD.diagram` draws the blocks that only have policies.
+- The example notebooks use the modules that are on this package, instead of the older `cadCAD_tools` and `cadCAD_diagram` ones.
+- The execution does not modify the Partial State Update Blocks and the `sim_config` of the user.
+- The package does not install the `testing` and `documentation` packages, and does not depend on `pathos`, `pytz` and `six`. The packages needed by `cadCAD.diagram` and by the profiling plots can be installed with `pip install cadCAD[diagram,profiling]`.
+
+### Documentation and tests
+
+- The expected results of the tests are JSON files instead of pickles ([#324](https://github.com/cadCAD-org/cadCAD/issues/324)). Two of the tests that use them compared one file with another, and now execute cadCAD.
+- The test coverage is on the summary of each CI execution ([#346](https://github.com/cadCAD-org/cadCAD/issues/346)).
+- The test that imports cadCAD on a notebook is skipped when Jupyter is not installed ([#353](https://github.com/cadCAD-org/cadCAD/issues/353)), and fails when the notebook does. It used to read a file from the repository.
+
 ## 0.5.3 - April 19, 2024
 
 ### Bugs fixed

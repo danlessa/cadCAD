@@ -5,21 +5,48 @@ Configurations. There are multiple simulation Execution Modes and Execution Cont
 ## Steps
 ### 1. *Choose Execution Mode*
 #### Simulation Execution Modes:
-`cadCAD` executes a process per System Model Configuration and a thread per System Simulation.
+Each run of each set of parameters of a System Model is a separate Configuration, and they can be executed in parallel.
 #### Class: `cadCAD.engine.ExecutionMode`
 #### Attributes:
-* **Local Mode (Default):** Automatically selects Single Threaded or Multi-Process Modes (Example: 
+* **Local Mode (Default):** Selects the Single Threaded Mode when there is a single Configuration, and the Multi-Process 
+Mode otherwise (Example: 
 `cadCAD.engine.ExecutionMode().local_mode`).
-* **Single Threaded Mode:** A single threaded Execution Mode for a single System Model Configuration (Example: 
+* **Single Threaded Mode:** Executes all Configurations one after the other, in the current process (Example: 
 `cadCAD.engine.ExecutionMode().single_mode`).
-* **Multi-Process Mode:** Execution Mode for System Model Simulations which executes Multiple processes within 
-multiple processes per given System Model Configuration (Example: `cadCAD.engine.ExecutionMode().multi_mode`).
+* **Multi-Process Mode:** Executes the Configurations in parallel, with at most one process per available CPU. It needs at 
+least two Configurations (Example: `cadCAD.engine.ExecutionMode().multi_mode`).
 
 ### 2. *Create Execution Context using Execution Mode*
 ```python
 from cadCAD.engine import ExecutionMode, ExecutionContext
 exec_mode = ExecutionMode()
 local_mode_ctx = ExecutionContext(context=exec_mode.local_mode)
+```
+
+#### Additional Objects
+`ExecutionContext` has an optional `additional_objs` argument. It is passed to the policies that have a 5th argument, and 
+to the State Update Functions that have a 6th one. The other functions are called as usual.
+
+If it is a dictionary, then its `deepcopy_off` key is an option of the engine. By default, the state is deep copied on 
+each substep, so that functions can modify it safely. This dominates the execution time of models with large states. 
+If no function modifies the state that it receives, then it can be turned off:
+
+```python
+ExecutionContext(context=exec_mode.local_mode, additional_objs={'deepcopy_off': True})
+```
+
+A function such as the first one below modifies the state in place. Without the deep copies, it would also change the 
+records of the previous substeps:
+
+```python
+def pay(params, substep, state_history, state, policy_input):
+    agents = state['agents']
+    agents[0]['balance'] += 1 # Modifies the agents of the previous substep
+    return 'agents', agents
+
+def pay_on_a_copy(params, substep, state_history, state, policy_input):
+    agents = {**state['agents'], 0: {**state['agents'][0], 'balance': state['agents'][0]['balance'] + 1}}
+    return 'agents', agents
 ```
 
 ### 3. *Create Simulation Executor*
@@ -38,7 +65,7 @@ raw_system_events, tensor_field, sessions = simulation.execute()
 
 # Simulation Result Types:
 # raw_system_events: List[dict] 
-# tensor_field: pd.DataFrame
+# tensor_field: List[pd.DataFrame], one per Configuration
 
 # Result System Events DataFrame
 simulation_result = pd.DataFrame(raw_system_events)

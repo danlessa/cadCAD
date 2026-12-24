@@ -3,7 +3,8 @@ System Model Parameter Sweep
 Parametrization of a System Model configuration that produces multiple configurations.
 
 ##### Set Parameters
-*Note:* `params` values require up to a maximum of 2 distinct lengths
+*Note:* the lists on `params` are swept together, and so they must have either the same length or a single element. Values 
+that are not a list are constants.
 ```python
 params = {
     'alpha': [1],

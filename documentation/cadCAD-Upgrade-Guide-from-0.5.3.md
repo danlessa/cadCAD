@@ -1,0 +1,30 @@
+Upgrade Guide from 0.5.3
+==
+
+Most models do not need any change, and give the same results. This page has the exceptions.
+
+## Review earlier results
+
+**Monte Carlo simulations with `numpy.random`.** On 0.5.3, the runs that were executed in parallel could all draw the same 
+random numbers, as the processes start with a copy of the same generator on Linux. This affects `multi_proc`, and 
+`local_proc` (the default) when there is more than one run. Execute them again if their conclusions depend on the variation 
+between runs. To see whether a data frame of results is affected, compare the runs of a set of parameters:
+
+```python
+final = df[df.timestep == df.timestep.max()]
+print(final.groupby(['simulation', 'subset'])['my_random_variable'].nunique()) # 1 means that all runs are the same
+```
+
+Models that use the `random` module or `numpy.random.default_rng()` inside of their functions should be checked too. The 
+ones that create a generator outside of them, such as a global `rng = np.random.default_rng(42)`, still have this problem: 
+each process has its own copy of it.
+
+## What may need a change
+
+| On the model | What happens now | What to do |
+|--------------|------------------|------------|
+| `np.random.seed(42)` before a parallel execution | The numbers are not the ones of 0.5.3. They are now the same every time, while 0.5.3 only repeated them on a new Python session | Nothing |
+| `deepcopy_off` on a parallel mode | It was ignored, and now has an effect | Check that no function modifies the state in place |
+| A State Update Function that returns another variable than its key, or one that is not in the initial state | The same as before, with a warning | Fix the key or the name |
+| A State Update Function that raises a `ValueError` or a `TypeError` | The original error, instead of one about its return value | Update any code that depends on the message |
+| `sim_config['M']` without parameters | `{}` instead of `[{}]` | Update any code that reads it |
