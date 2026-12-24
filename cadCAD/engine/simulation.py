@@ -40,6 +40,9 @@ class Simulation:
             for sufs, policies in run.blocks
         ]
         self.warnings: Set[str] = set()
+        # What is being executed
+        self.timestep = 0
+        self.substep = 0
 
     def execute(self) -> List[State]:
         """Execute the run, returning one record for the initial state and one per substep."""
@@ -73,6 +76,7 @@ class Simulation:
         return records
 
     def execute_substep(self, block, timestep: int, substep: int, history: StateHistory, previous: State) -> State:
+        self.timestep, self.substep = timestep, substep
         sufs, policies = block
         params = self.run.params
         # Model functions may modify the state that they receive

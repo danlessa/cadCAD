@@ -56,6 +56,26 @@ from ... import exp # import of an instantiated of an `cadCAD.configuration.Expe
 simulation = Executor(exec_context=local_mode_ctx, configs=exp.configs)
 ```
 
+#### Errors
+By default, an error on a run stops the execution. The error has a note with the run, the timestep, the substep and the 
+parameters on which it happened. To keep the results of the runs that finish, use `raise_errors=False`:
+
+```python
+simulation = Executor(exec_context=local_mode_ctx, configs=exp.configs, raise_errors=False)
+raw_system_events, tensor_field, sessions = simulation.execute()
+
+for failed in simulation.failed_runs:
+    print(failed.subset, failed.run, failed.params, repr(failed.error))
+    print(failed.traceback)
+```
+
+`raw_system_events` only has the runs that finished, while `tensor_field` and `sessions` always have one item per 
+Configuration.
+
+On the parallel modes there are two exceptions. An error that can't be sent between processes becomes a `RuntimeError` 
+with its name and message. And if the operating system kills a worker process, usually for lack of memory, then the 
+execution always stops, even with `raise_errors=False`.
+
 ### 4. *Execute Simulation & Produce System Event Dataset*
 A Simulation execution produces a System Event Dataset and the Tensor Field applied to initial states used to create it.
 
