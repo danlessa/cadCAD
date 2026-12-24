@@ -42,8 +42,9 @@ def normalize_blocks(blocks: Union[StateUpdateBlocks, Mapping[Any, StateUpdateBl
     return normalized
 
 
-# The State Update Functions of a block, with the variable that each one is declared to update, and its policies
-CompiledBlock = Tuple[List[Tuple[Optional[str], StateUpdateFunction]], List[PolicyFunction]]
+# The State Update Functions of a block, with the variable that each one is declared to update, and its policies.
+# There is no function for the variables that only other blocks update, and no variable for the exogenous states.
+CompiledBlock = Tuple[List[Tuple[Optional[str], Optional[StateUpdateFunction]]], List[PolicyFunction]]
 
 
 def compile_blocks(blocks, exogenous_states: Mapping[str, StateUpdateFunction]) -> List[CompiledBlock]:
@@ -53,7 +54,8 @@ def compile_blocks(blocks, exogenous_states: Mapping[str, StateUpdateFunction]) 
     exogenous states and the environment processes are applied.
 
     The functions of all blocks are executed in the order on which their names
-    first appear in the model. The blocks that lack a policy which is present on
+    first appear in the model, and all records have their variables in that
+    order. The blocks that lack a policy which is present on
     another one get an `identity` signal in its place.
     """
     blocks = normalize_blocks(blocks) or [{'policies': {}, 'variables': {}}]
@@ -64,7 +66,7 @@ def compile_blocks(blocks, exogenous_states: Mapping[str, StateUpdateFunction]) 
 
     return [
         (
-            [(name, block['variables'][name]) for name in variable_names if name in block['variables']]
+            [(name, block['variables'].get(name)) for name in variable_names]
             + [(None, f) for f in exogenous_states.values()],
             [block['policies'].get(name, identity_policy) for name in policy_names] + placeholder,
         )

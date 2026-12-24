@@ -484,3 +484,21 @@ def test_a_configuration_accepts_the_positional_arguments_in_the_usual_order():
         'user', 'model', 0, None, config_sim({'N': 1, 'T': range(1), 'M': {}}), {'x': 0}, {}, {}, {}, [block(x=increment)])
     records, _, _ = Executor(ExecutionContext(SINGLE), [config], supress_print=True).execute()
     assert records[-1]['x'] == 1
+
+
+def test_the_variables_have_the_same_order_on_every_substep():
+    blocks = [block(b=set_b), block(x=increment, a=set_a), block({'p': lambda _p, _ss, _h, _s: {}})]
+    drawn = []
+
+    def draw(name):
+        return lambda _state, _params, _value: drawn.append(name)
+
+    env_processes = {name: draw(name) for name in ('a', 'z', 'b')}
+    exp = Experiment()
+    exp.append_model(sim_configs=config_sim({'N': 1, 'T': range(2), 'M': {}}), initial_state={'z': 0, 'a': 0, 'b': 0, 'x': 0},
+                     partial_state_update_blocks=blocks, env_processes=env_processes)
+    records, _, _ = Executor(ExecutionContext(SINGLE), exp.configs, supress_print=True).execute()
+    # The ones that are updated come first, in the order of the blocks
+    assert {tuple(r)[:4] for r in records[1:]} == {('b', 'x', 'a', 'z')}
+    # Which is then the order of the environmental processes, that can draw from the same random stream
+    assert drawn == ['b', 'a', 'z'] * 6

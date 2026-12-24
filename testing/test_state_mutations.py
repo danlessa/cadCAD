@@ -87,7 +87,7 @@ CASES = {
     'long linked list': (lambda: linked_list(150), last_node, lambda v: set_balance(last_node(v))),
     'set': (lambda: {1, 'a', (2, 3)}, len, lambda v: v.add(4)),
     'set of objects': (lambda: {Agent(), Agent()}, len, lambda v: set_balance(next(iter(v)))),
-    'replaced object in a set': (lambda: {Agent()}, len, lambda v: (v.pop(), v.add(Agent()))),
+    'replaced object in a set': (lambda: {Agent()}, len, lambda v: (v.pop(), v.add(Agent(2.0)))),
     'ordered dictionary': (lambda: OrderedDict(a=1, b=2), len, lambda v: v.move_to_end('a')),
     'default dictionary': (lambda: defaultdict(list), lambda v: v.get('a'), lambda v: v['a']),
     'deque': (lambda: deque([1, 2], maxlen=2), len, lambda v: v.append(3)),

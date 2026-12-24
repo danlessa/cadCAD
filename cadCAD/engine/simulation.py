@@ -38,7 +38,7 @@ class Simulation:
         self.copy_state = copy if run.deepcopy_off else deepcopy
         self.blocks = [
             (
-                [(name, suf, with_additional_objs(suf, 5, run.additional_objs)) for name, suf in sufs],
+                [(name, suf, suf and with_additional_objs(suf, 5, run.additional_objs)) for name, suf in sufs],
                 [(policy, with_additional_objs(policy, 4, run.additional_objs)) for policy in policies],
             )
             for sufs, policies in run.blocks
@@ -96,6 +96,10 @@ class Simulation:
 
         new_state: State = {}
         for name, suf, call in sufs:
+            if suf is None:
+                if name in state:
+                    new_state.setdefault(name, state[name])
+                continue
             variable, value = _state_update(suf, call(params, substep, history, state, signals))
             if variable not in state or (name is not None and variable != name):
                 self.warn_unexpected_variable(name, suf, variable, variable in state)

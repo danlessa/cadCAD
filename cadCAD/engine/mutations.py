@@ -3,6 +3,7 @@ Detection of the functions that modify the state in place, which is only safe
 when the engine copies the state on each substep.
 """
 import copyreg
+import pickle
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from functools import cached_property
@@ -52,7 +53,7 @@ class _WatchedSimulation(Simulation):
         ))
         self.blocks = [
             (
-                [(name, suf, self.watch(suf, call)) for name, suf, call in sufs],
+                [(name, suf, suf and self.watch(suf, call)) for name, suf, call in sufs],
                 [(policy, self.watch(policy, call)) for policy, call in policies],
             )
             for sufs, policies in self.blocks
@@ -76,8 +77,13 @@ class _WatchedSimulation(Simulation):
     def take_snapshot(self) -> None:
         self.copies: Dict[int, Any] = {}
         self.snapshot = deepcopy(self.previous, self.copies)
+        self.contents = _serialized(self.previous)
 
     def find_changes(self, function: Callable) -> None:
+        contents = _serialized(self.previous)
+        if contents is not None and contents == self.contents:
+            return  # Which is much faster than comparing each of the objects
+
         missing = object()
         changed = [
             variable for variable in {**self.snapshot, **self.previous}
@@ -89,6 +95,21 @@ class _WatchedSimulation(Simulation):
                 name, variable, self.run.simulation_id, self.run.subset_id, self.run_label, self.timestep, self.substep))
         if changed:
             self.take_snapshot()
+        else:
+            self.contents = contents
+
+
+def _serialized(state: State) -> Optional[bytes]:
+    """
+    The contents of the state, if they can be pickled.
+
+    The same bytes mean that nothing changed, while different ones can also
+    come from an attribute that an object filled in when it was read.
+    """
+    try:
+        return pickle.dumps(state, pickle.HIGHEST_PROTOCOL)
+    except Exception:
+        return None
 
 
 def _is_same(value: Any, copied: Any, copies: Dict[int, Any]) -> bool:
