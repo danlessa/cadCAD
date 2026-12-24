@@ -1,4 +1,4 @@
-from typing import NamedTuple, Tuple, Dict, Union, List
+from typing import NamedTuple, Dict, Union, List
 
 class InitialValue(NamedTuple):
     value: object

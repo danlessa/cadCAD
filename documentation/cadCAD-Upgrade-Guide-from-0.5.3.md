@@ -28,3 +28,33 @@ each process has its own copy of it.
 | A State Update Function that returns another variable than its key, or one that is not in the initial state | The same as before, with a warning | Fix the key or the name |
 | A State Update Function that raises a `ValueError` or a `TypeError` | The original error, instead of one about its return value | Update any code that depends on the message |
 | `sim_config['M']` without parameters | `{}` instead of `[{}]` | Update any code that reads it |
+
+## Names that were removed
+
+| Removed | Replacement |
+|---------|-------------|
+| `ExecutionMode.distributed`, `ExecutionContext(method=...)`, `Executor(sc=...)` | None. Execute parts of the sweep on each machine |
+| Optional arguments of `Executor` and `ExecutionContext` by position | Use their names, such as `supress_print=True` |
+| `Configuration(state_dict=..., seed=..., mechanisms=...)` | `initial_state`, `seeds` and `partial_state_update_blocks` |
+| `subset_window` on the sessions and on `sim_config`, and the `exp_window` and `exp_creation_ts` attributes | None, as they had no information |
+| `sys_configs`, `model_job_map`, `model_job_counts` and `model_id_queue` of `Experiment` | `configs` and `model_ids` |
+| `configs_as_spec` | `configs_as_objs` |
+| `sweep_states`, `sweep_partial_states`, `state_sweep_filter`, `partial_state_sweep_filter` | None, as they could not be executed. Use [`M`](System_Model_Parameter_Sweep.md) |
+
+These were internal, and have no replacement: 
+* `cadCAD.configuration`: `Processor`, `Identity`
+* `cadCAD.configuration.utils`: `TensorFieldReport`, `apply_state_condition`, and the `depreciationHandler` and 
+`policyAggregation` modules
+* `cadCAD.engine`: `auto_mode_switcher`, `execution.local_simulations`, `utils.engine_exception`, and the `Executor`, 
+`compose` and `policy_scope_tuner` of `simulation`
+* `cadCAD.diagram.config_diagram`: `relate_params`, `relate_params_to_sufs`
+* `cadCAD.types`: `SubsetWindow`, `ExecutorFunction`, `ExecutionParameter`
+* `cadCAD.utils.jupyter`
+
+## Names that are deprecated
+
+The helper functions that cadCAD does not use still work, with a `DeprecationWarning`. The ones of `cadCAD.utils`, 
+`cadCAD.engine.utils` and `cadCAD.configuration.utils` are on [this file](../cadCAD/_legacy.py), which can be copied to the 
+model. The other ones are the `cadCAD.utils.sys_config` and `cadCAD.configuration.utils.userDefinedObject` modules.
+
+To find them, execute the model with `python -W default::DeprecationWarning model.py`.

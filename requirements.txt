@@ -5,7 +5,6 @@ pandas>=1.1.5
 numpy>=1.22.0
 dill>=0.3.4
 multiprocess>=0.70.12
-funcy>=1.16
 tqdm>=4.65.0
 
 # Optional features: cadCAD.diagram and the plots of cadCAD.tools.profiling

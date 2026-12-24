@@ -1,5 +1,6 @@
-from cadCAD.types import *
-import pandas as pd
+import pandas as pd  # type: ignore
+
+from cadCAD.types import PolicyOutput, StateUpdateFunction, StateUpdateTuple
 
 
 def generic_suf(variable: str, signal: str = "") -> StateUpdateFunction:

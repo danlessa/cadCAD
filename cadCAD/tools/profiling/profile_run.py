@@ -1,4 +1,3 @@
-from typing import Dict
 from cadCAD.tools import easy_run
 from cadCAD.types import StateUpdateBlocks, Parameters, State, StateUpdateBlock
 from time import time
@@ -22,14 +21,13 @@ def profile_psubs(psubs: StateUpdateBlocks, profile_substeps=True) -> StateUpdat
     Updates a TimestepBlock so that a time measuring function is added,
     either around each block or only around the whole timestep.
     """
-    new_timestep_block: StateUpdateBlocks = []
-    new_timestep_block.append(MEASURING_BLOCK)
-    if profile_substeps is True:
-        for psub in psubs:
-            new_timestep_block.append(psub)
+    new_timestep_block: StateUpdateBlocks = [MEASURING_BLOCK]
+    for psub in psubs:
+        new_timestep_block.append(psub)
+        if profile_substeps:
             new_timestep_block.append(MEASURING_BLOCK)
-    else:
-        new_timestep_block += [*psubs, MEASURING_BLOCK]
+    if not profile_substeps:
+        new_timestep_block.append(MEASURING_BLOCK)
     return new_timestep_block
 
 
@@ -40,10 +38,11 @@ def profile_run(state_variables: State,
                 profile_substeps=True,
                 **kwargs) -> pd.DataFrame:
 
-    if profile_substeps is True:
+    if profile_substeps:
         kwargs.update(drop_substeps=False)
 
     new_psubs = profile_psubs(psubs, profile_substeps)
+
     return easy_run({**state_variables, 'run_time': None},
                     params,
                     new_psubs,

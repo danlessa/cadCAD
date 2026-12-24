@@ -39,7 +39,6 @@ setup(
         "pandas",
         "dill",
         "multiprocess",
-        "funcy",
         "numpy",
         "tqdm",
     ],

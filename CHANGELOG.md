@@ -33,7 +33,18 @@ The [upgrade guide](documentation/cadCAD-Upgrade-Guide-from-0.5.3.md) has what a
 - `cadCAD.diagram` draws the blocks that only have policies.
 - The example notebooks use the modules that are on this package, instead of the older `cadCAD_tools` and `cadCAD_diagram` ones.
 - The execution does not modify the Partial State Update Blocks and the `sim_config` of the user.
-- The package does not install the `testing` and `documentation` packages, and does not depend on `pathos`, `pytz` and `six`. The packages needed by `cadCAD.diagram` and by the profiling plots can be installed with `pip install cadCAD[diagram,profiling]`.
+- The package does not install the `testing` and `documentation` packages, and does not depend on `funcy`, `pathos`, `pytz` and `six`. The packages needed by `cadCAD.diagram` and by the profiling plots can be installed with `pip install cadCAD[diagram,profiling]`.
+
+### Removed
+
+- The `dist_proc` execution mode, and the `method` argument of `ExecutionContext` and `sc` argument of `Executor` that only it had.
+- Attributes that were never read: `exp_window`, `subset_window`, `exp_creation_ts`, `labeled_jobs`, `sys_configs`, `model_id_queue`, `model_job_map` and `model_job_counts`. The results of `Executor.execute` do not have a `subset_window` on the sessions. `Configuration` still accepts the first three as arguments, for the models that create it directly, but does not use them.
+- `cadCAD.configuration.Processor` and `Identity`, `TensorFieldReport`, `sweep_states` and `sweep_partial_states` (which could not be executed), `cadCAD.configuration.utils.policyAggregation`, `cadCAD.configuration.utils.depreciationHandler` and `cadCAD.utils.jupyter`. The [upgrade guide](documentation/cadCAD-Upgrade-Guide-from-0.5.3.md#names-that-were-removed) has the complete list.
+- The `state_dict`, `seed` and `mechanisms` arguments of `Configuration`. The `behaviors` and `states` keys of the Partial State Update Blocks are still supported.
+
+### Deprecated
+
+- `cadCAD.utils.sys_config`, `cadCAD.configuration.utils.userDefinedObject` and the helper functions of `cadCAD.utils`, `cadCAD.engine.utils` and `cadCAD.configuration.utils` that cadCAD does not use. They still work, with a `DeprecationWarning`.
 
 ### Documentation and tests
 

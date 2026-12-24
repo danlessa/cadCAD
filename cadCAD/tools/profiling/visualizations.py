@@ -1,10 +1,11 @@
-from tqdm.auto import tqdm
-import pandas as pd
-import plotly.express as px
 import numpy as np
+import pandas as pd  # type: ignore
+import plotly.express as px  # type: ignore
+from plotly.graph_objects import Figure  # type: ignore
+from tqdm.auto import tqdm  # type: ignore
 
 
-def visualize_elapsed_time_per_ts(df: pd.DataFrame, relative=False) -> None:
+def visualize_elapsed_time_per_ts(df: pd.DataFrame, relative=False) -> Figure:
     indexes = ['simulation', 'subset', 'run', 'timestep', 'substep']
 
     z_df = df.set_index(indexes)
@@ -33,7 +34,7 @@ def visualize_elapsed_time_per_ts(df: pd.DataFrame, relative=False) -> None:
     return fig
 
 
-def visualize_substep_impact(df: pd.DataFrame, relative=True, **kwargs) -> None:
+def visualize_substep_impact(df: pd.DataFrame, relative=True, **kwargs) -> Figure:
     indexes = ['simulation', 'subset', 'run', 'timestep', 'substep']
 
     new_df = df.copy()
