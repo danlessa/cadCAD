@@ -48,7 +48,7 @@
 ### Removed
 
 - The `dist_proc` execution mode, and the `method` argument of `ExecutionContext` and `sc` argument of `Executor` that only it had.
-- Attributes that were never read: `exp_window`, `subset_window`, `exp_creation_ts`, `labeled_jobs`, `sys_configs`, `model_id_queue`, `model_job_map` and `model_job_counts`. The results of `Executor.execute` do not have a `subset_window` on the sessions.
+- Attributes that were never read: `exp_window`, `subset_window`, `exp_creation_ts`, `labeled_jobs`, `sys_configs`, `model_id_queue`, `model_job_map` and `model_job_counts`. The results of `Executor.execute` do not have a `subset_window` on the sessions. `Configuration` still accepts the first three as arguments, for the models that create it directly, but does not use them.
 - `cadCAD.configuration.Processor` and `Identity`, `TensorFieldReport`, `sweep_states` and `sweep_partial_states` (which could not be executed), `cadCAD.configuration.utils.policyAggregation`, `cadCAD.configuration.utils.depreciationHandler` and `cadCAD.utils.jupyter`.
 - The `state_dict`, `seed` and `mechanisms` arguments of `Configuration`. The `behaviors` and `states` keys of the Partial State Update Blocks are still supported.
 

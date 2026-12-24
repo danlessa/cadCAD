@@ -1,5 +1,5 @@
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Union
 
 from cadCAD.configuration.utils import exo_update_per_ts
@@ -13,23 +13,31 @@ def add_signals(a, b):
 
 @dataclass(eq=False)
 class Configuration:
-    """A single run of a model, for one set of parameters."""
+    """
+    A single run of a model, for one set of parameters.
+
+    `Experiment.append_model` is the usual way of creating them. `subset_window`,
+    `exp_window` and `exp_creation_ts` are only accepted for compatibility.
+    """
     user_id: str
     model_id: str
-    session_id: str
-    experiment_id: int
-    simulation_id: int
-    subset_id: int
-    run_id: int
-    sim_config: Dict[str, Any]
-    initial_state: State
-    partial_state_update_blocks: StateUpdateBlocks
+    subset_id: Any
+    subset_window: InitVar[Any] = None
+    sim_config: Dict[str, Any] = field(default_factory=dict)
+    initial_state: State = field(default_factory=dict)
+    seeds: Any = field(default_factory=dict)
     env_processes: EnvProcesses = field(default_factory=dict)
     exogenous_states: Mapping[str, StateUpdateFunction] = field(default_factory=dict)
+    partial_state_update_blocks: StateUpdateBlocks = field(default_factory=list)
     policy_ops: Sequence[Callable] = (add_signals,)
-    seeds: Any = field(default_factory=dict)
+    session_id: Any = 0
+    simulation_id: int = 0
+    run_id: int = 1
+    experiment_id: int = 0
+    exp_window: InitVar[Any] = None
+    exp_creation_ts: InitVar[Any] = None
 
-    def __post_init__(self) -> None:
+    def __post_init__(self, _subset_window: Any, _exp_window: Any, _exp_creation_ts: Any) -> None:
         if not self.initial_state:
             raise ValueError('The initial conditions of the system have not been set')
 

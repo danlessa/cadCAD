@@ -461,3 +461,26 @@ def test_messages_about_a_triggered_function_have_its_name():
 
 def returns_nothing(_p, _ss, _h, _s, _i):
     pass
+
+
+@pytest.mark.parametrize('optional', [{}, {'subset_window': [0, None], 'exp_window': [0, None], 'exp_creation_ts': ''}])
+def test_a_configuration_can_be_created_without_an_experiment(optional):
+    config = cadCAD.configuration.Configuration(
+        user_id='user',
+        model_id='model',
+        subset_id='default',
+        sim_config=config_sim({'N': 1, 'T': range(3), 'M': {'k': 1}}),
+        initial_state={'x': 0},
+        partial_state_update_blocks=[block(x=increment)],
+        **optional
+    )
+    records, _, _ = Executor(ExecutionContext(SINGLE), [config], supress_print=True).execute()
+    assert [r['x'] for r in records] == [0, 1, 2, 3]
+    assert {(r['simulation'], r['subset'], r['run']) for r in records} == {(0, 'default', 2)}
+
+
+def test_a_configuration_accepts_the_positional_arguments_in_the_usual_order():
+    config = cadCAD.configuration.Configuration(
+        'user', 'model', 0, None, config_sim({'N': 1, 'T': range(1), 'M': {}}), {'x': 0}, {}, {}, {}, [block(x=increment)])
+    records, _, _ = Executor(ExecutionContext(SINGLE), [config], supress_print=True).execute()
+    assert records[-1]['x'] == 1
