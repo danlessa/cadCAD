@@ -80,8 +80,8 @@ psu_block = {k: {"policies": {}, "variables": {}} for k in psu_steps}
 for m in psu_steps:
     psu_block[m]['policies']['gamma'] = gamma
     psu_block[m]['policies']['omega'] = omega
-    psu_block[m]["variables"]['alpha'] = alpha_plus_gamma
-    psu_block[m]["variables"]['alpha_plus_gamma'] = alpha
+    psu_block[m]["variables"]['alpha_plus_gamma'] = alpha_plus_gamma
+    psu_block[m]["variables"]['alpha'] = alpha
     psu_block[m]["variables"]['beta'] = beta
     psu_block[m]['variables']['policies'] = policies
     psu_block[m]["variables"]['sweeped'] = var_timestep_trigger(y='sweeped', f=sweeped)

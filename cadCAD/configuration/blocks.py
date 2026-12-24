@@ -3,7 +3,7 @@ Translation of the Partial State Update Blocks of a model into the lists of
 functions that are executed on each substep.
 """
 import warnings
-from typing import Any, Callable, Dict, List, Mapping, Tuple, Union
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
 
 from pandas import DataFrame  # type: ignore
 
@@ -42,8 +42,11 @@ def normalize_blocks(blocks: Union[StateUpdateBlocks, Mapping[Any, StateUpdateBl
     return normalized
 
 
-def compile_blocks(blocks, exogenous_states: Mapping[str, StateUpdateFunction]
-                   ) -> List[Tuple[List[StateUpdateFunction], List[PolicyFunction]]]:
+# The State Update Functions of a block, with the variable that each one is declared to update, and its policies
+CompiledBlock = Tuple[List[Tuple[Optional[str], StateUpdateFunction]], List[PolicyFunction]]
+
+
+def compile_blocks(blocks, exogenous_states: Mapping[str, StateUpdateFunction]) -> List[CompiledBlock]:
     """
     The State Update Functions and the policies of each block. A model without
     blocks has a single one that keeps the state as it is, on which the
@@ -61,8 +64,8 @@ def compile_blocks(blocks, exogenous_states: Mapping[str, StateUpdateFunction]
 
     return [
         (
-            [block['variables'][name] for name in variable_names if name in block['variables']]
-            + list(exogenous_states.values()),
+            [(name, block['variables'][name]) for name in variable_names if name in block['variables']]
+            + [(None, f) for f in exogenous_states.values()],
             [block['policies'].get(name, identity_policy) for name in policy_names] + placeholder,
         )
         for block in blocks

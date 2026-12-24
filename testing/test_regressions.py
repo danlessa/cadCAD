@@ -7,11 +7,14 @@ import functools
 import os
 import random
 import time
+import warnings
+from pathlib import Path
 
 import numpy as np
 import pandas as pd  # type: ignore
 import pytest
 
+import cadCAD
 from cadCAD.configuration import Experiment
 from cadCAD.configuration.utils import access_block, config_sim, var_trigger
 from cadCAD.engine import ExecutionContext, ExecutionMode, Executor
@@ -415,3 +418,36 @@ def test_importing_the_package_is_silent():
     done = subprocess.run([sys.executable, '-W', 'error', '-c', code], capture_output=True, text=True)
     # Third-party packages may warn on import, so only look for our own modules
     assert 'cadCAD/' not in done.stderr, done.stderr
+
+
+def test_the_version_is_the_one_of_the_package():
+    setup = Path(__file__).parents[1].joinpath('setup.py').read_text()
+    assert cadCAD.__version__ == cadCAD.version
+    assert f'version = "{cadCAD.__version__}"' in setup
+
+
+# --- Variables that are assigned to the function of another one --------------
+
+
+def set_a(_p, _ss, _h, _s, _i):
+    return 'a', 1
+
+
+def set_b(_p, _ss, _h, _s, _i):
+    return 'b', 2
+
+
+def test_a_function_on_the_key_of_another_variable_warns_and_updates_what_it_returns():
+    with pytest.warns(UserWarning) as caught:
+        df = run([block(a=set_b, b=set_a)], {'a': 0, 'b': 0})
+    assert [str(w.message) for w in caught] == [
+        "The State Update Function set_b is assigned to 'a' on its block, but it updates 'b'",
+        "The State Update Function set_a is assigned to 'b' on its block, but it updates 'a'",
+    ]
+    assert df.iloc[-1][['a', 'b']].tolist() == [1, 2]
+
+
+def test_functions_on_their_own_key_and_exogenous_states_do_not_warn():
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        run([block(a=set_a)], {'a': 0, 'b': 0}, raw_exogenous_states={'any name': set_b})

@@ -5,13 +5,10 @@ from functools import reduce
 from reprlib import repr as short_repr
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
+from cadCAD.configuration.blocks import CompiledBlock
 from cadCAD.engine.seeding import RunSeed, seeded
-from cadCAD.types import EnvProcesses, Parameters, PolicyFunction, State, StateHistory, StateUpdateFunction
+from cadCAD.types import EnvProcesses, Parameters, State, StateHistory, StateUpdateFunction
 from cadCAD.utils import function_name, with_additional_objs
-
-# The state update functions and the policies of a partial state update block
-CompiledBlock = Tuple[List[StateUpdateFunction], List[PolicyFunction]]
-
 
 @dataclass
 class SimulationRun:
@@ -44,12 +41,12 @@ class _Simulation:
         self.copy_state = copy if run.deepcopy_off else deepcopy
         self.blocks = [
             (
-                [(suf, with_additional_objs(suf, 5, run.additional_objs)) for suf in sufs],
+                [(name, suf, with_additional_objs(suf, 5, run.additional_objs)) for name, suf in sufs],
                 [(policy, with_additional_objs(policy, 4, run.additional_objs)) for policy in policies],
             )
             for sufs, policies in run.blocks
         ]
-        self.unknown_variables: Set[str] = set()
+        self.warnings: Set[str] = set()
 
     def execute(self) -> StateHistory:
         genesis = {
@@ -84,10 +81,10 @@ class _Simulation:
         signals = self.policy_signals(policies, substep, history, state)
 
         new_state: State = {}
-        for suf, call in sufs:
+        for name, suf, call in sufs:
             variable, value = _state_update(suf, call(params, substep, history, state, signals))
-            if variable not in state:
-                self.warn_unknown_variable(suf, variable)
+            if variable not in state or (name is not None and variable != name):
+                self.warn_unexpected_variable(name, suf, variable, variable in state)
             new_state[variable] = value
         for variable, value in state.items():
             new_state.setdefault(variable, value)
@@ -131,12 +128,18 @@ class _Simulation:
             updates[variable] = value
         state.update(updates)
 
-    def warn_unknown_variable(self, suf: StateUpdateFunction, variable: str) -> None:
-        if variable not in self.unknown_variables:
-            self.unknown_variables.add(variable)
-            warnings.warn(
-                f"The State Update Function {function_name(suf)} updates {variable!r}, "
-                "which is not in the initial state")
+    def warn_unexpected_variable(self, name: Optional[str], suf: StateUpdateFunction, variable: str,
+                                 is_known: bool) -> None:
+        message = f"The State Update Function {function_name(suf)} "
+        if name is not None and variable != name:
+            message += f"is assigned to {name!r} on its block, but it updates {variable!r}"
+        else:
+            message += f"updates {variable!r}"
+        if not is_known:
+            message += ", which is not in the initial state"
+        if message not in self.warnings:
+            self.warnings.add(message)
+            warnings.warn(message)
 
 
 def _state_update(suf: StateUpdateFunction, update: object) -> Tuple[str, Any]:

@@ -27,6 +27,9 @@
 - Models on which no block has State Update Functions can be executed.
 - Errors raised inside of a State Update Function are not replaced by one about its return value. When the return value of a function is invalid, then the error has its name.
 - There is a warning when a State Update Function updates a variable that is not in the initial state.
+- There is a warning when a State Update Function is assigned to a variable on its block, but updates another one. The variable that it returns is still the one that is updated ([#259](https://github.com/cadCAD-org/cadCAD/issues/259)).
+- `cadCAD.__version__` is defined ([#362](https://github.com/cadCAD-org/cadCAD/issues/362)).
+- The test that imports cadCAD on a notebook is skipped when Jupyter is not installed ([#353](https://github.com/cadCAD-org/cadCAD/issues/353)), and fails when the notebook does. It used to read a file from the repository.
 - `profile_run` does not modify the initial state, and executes the model when `profile_substeps=False`.
 - `visualize_substep_impact` is not empty when `relative=True`, which is the default.
 - `easy_run` accepts a list of names on `assign_params`, and `use_label` together with `drop_substeps`.
