@@ -12,6 +12,7 @@ from tqdm.auto import tqdm  # type: ignore
 from cadCAD.configuration import Configuration
 from cadCAD.configuration.blocks import compile_blocks, tensor_field
 from cadCAD.engine.execution import FailedRun, RunOutcome, parallelize_simulations, single_proc_exec
+from cadCAD.engine.mutations import StateMutation, find_mutations
 from cadCAD.engine.results import Selection, StoredRecords, Substeps, prepare_directory
 from cadCAD.engine.seeding import RunSeed, is_seed, model_run_seed, spawn_run_seeds
 from cadCAD.engine.simulation import SimulationRun
@@ -112,6 +113,27 @@ class Executor:
             print(f"Total execution time: {time() - start :.2f}s")
 
         return records, self._tensor_fields(), [_session(config) for config in self.configs]
+
+    def find_state_mutations(self) -> List[StateMutation]:
+        """
+        Find the functions that modify the state in place, by executing the
+        configurations one after the other and comparing the state before and
+        after each call. This is slow, so use few timesteps and runs.
+
+        If there are none, then the `deepcopy_off` option does not change the
+        results. This is only valid for what the functions did on this
+        execution, and changes that they make to older records of the history
+        are not detected.
+        """
+        seeds = [
+            model_run_seed(config.seeds if is_seed(config.seeds) else 0, config.subset_id, config.run_id)
+            for config in self.configs
+        ]
+        first: Dict[Tuple[str, str], StateMutation] = {}
+        for run in self._simulation_runs(seeds, None):
+            for mutation in find_mutations(run):
+                first.setdefault((mutation.function, mutation.variable), mutation)
+        return list(first.values())
 
     def _collect(self, outcomes: Generator[RunOutcome, None, None]) -> List[State]:
         """Join the records of the runs, and set aside the ones that failed."""

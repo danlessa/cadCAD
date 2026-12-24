@@ -49,6 +49,21 @@ def pay_on_a_copy(params, substep, state_history, state, policy_input):
     return 'agents', agents
 ```
 
+`find_state_mutations` executes a model and lists the functions that do so, with the variables that they modify and when 
+they first did it:
+
+```python
+from cadCAD.tools import find_state_mutations
+
+find_state_mutations(initial_state, params, partial_state_update_blocks, N_timesteps=10)
+# [StateMutation(function='pay', variable='agents', simulation=0, subset=0, run=1, timestep=1, substep=1)]
+```
+
+`Executor.find_state_mutations` does the same for the configurations of an experiment. An empty list means that no 
+function modified the state on that execution. Conditions that only happen later on, or with other parameters, are not 
+covered, and neither are changes that a function makes to older records of `state_history`. It is slower than an usual 
+execution, so use few timesteps.
+
 ### 3. *Create Simulation Executor*
 ```python
 from cadCAD.engine import Executor

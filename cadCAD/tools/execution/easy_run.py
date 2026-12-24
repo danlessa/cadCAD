@@ -1,11 +1,12 @@
 import types
-from typing import Any, Collection, Dict, Optional, Union
+from typing import Any, Collection, Dict, List, Optional, Union
 
 import pandas as pd  # type: ignore
 
-from cadCAD.configuration import Experiment
+from cadCAD.configuration import Configuration, Experiment
 from cadCAD.configuration.utils import config_sim
 from cadCAD.engine import ExecutionContext, ExecutionMode, Executor
+from cadCAD.engine.mutations import StateMutation
 
 EXEC_MODES = {
     'local': ExecutionMode.local_mode,
@@ -35,6 +36,17 @@ def select_M_dict(M_dict: Dict[str, object], keys: Collection[str]) -> Dict[str,
 
 def select_config_M_dict(configs: list, i: int, keys: Collection[str]) -> Dict[str, object]:
     return select_M_dict(configs[i].sim_config['M'], keys)
+
+
+def create_configs(state_variables, params, psubs, N_timesteps, N_samples, seeds: Any = None) -> List[Configuration]:
+    exp = Experiment()
+    exp.append_model(
+        sim_configs=config_sim({'N': N_samples, 'T': range(N_timesteps), 'M': params}),
+        initial_state=state_variables,
+        partial_state_update_blocks=psubs,
+        seeds=seeds,
+    )
+    return exp.configs
 
 
 def easy_run(
@@ -70,15 +82,7 @@ def easy_run(
     if exec_mode not in EXEC_MODES:
         raise ValueError(f"Invalid exec_mode {exec_mode!r}. It must be one of {', '.join(EXEC_MODES)}")
 
-    # Create a new experiment
-    exp = Experiment()
-    exp.append_model(
-        sim_configs=config_sim({'N': N_samples, 'T': range(N_timesteps), 'M': params}),
-        initial_state=state_variables,
-        partial_state_update_blocks=psubs,
-        seeds=seeds,
-    )
-    configs = exp.configs
+    configs = create_configs(state_variables, params, psubs, N_timesteps, N_samples, seeds)
 
     # Execute the cadCAD experiment
     exec_context = ExecutionContext(EXEC_MODES[exec_mode], additional_objs={'deepcopy_off': deepcopy_off})
@@ -136,3 +140,15 @@ def easy_run(
     if drop_substeps:
         df = df.drop(columns=['substep'])
     return df
+
+
+def find_state_mutations(state_variables, params, psubs, N_timesteps, N_samples=1, seeds: Any = None) -> List[StateMutation]:
+    """
+    Find the functions that modify the state in place. If there are none, then
+    `easy_run(..., deepcopy_off=True)` gives the same results in less time.
+
+    It takes the same arguments as `easy_run`. As it is slow, use few timesteps.
+    See `Executor.find_state_mutations` for what it does not detect.
+    """
+    configs = create_configs(state_variables, params, psubs, N_timesteps, N_samples, seeds)
+    return Executor(ExecutionContext(), configs, supress_print=True).find_state_mutations()
