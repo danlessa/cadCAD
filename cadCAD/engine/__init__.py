@@ -7,7 +7,7 @@ from tqdm.auto import tqdm  # type: ignore
 from cadCAD.configuration import Configuration
 from cadCAD.configuration.blocks import compile_blocks, tensor_field
 from cadCAD.engine.execution import parallelize_simulations, single_proc_exec
-from cadCAD.engine.seeding import RunSeed, spawn_run_seeds
+from cadCAD.engine.seeding import RunSeed, is_seed, model_run_seed, spawn_run_seeds
 from cadCAD.engine.simulation import SimulationRun
 from cadCAD.types import SessionDict, State
 from cadCAD.utils.execution import print_exec_info
@@ -89,9 +89,13 @@ class Executor:
 
     def _run_seeds(self, mode: str) -> Sequence[Optional[RunSeed]]:
         # In a single process the runs already share, and advance, one stream
+        seeds: List[Optional[RunSeed]] = [None] * len(self.configs)
         if mode == ExecutionMode.multi_mode:
-            return spawn_run_seeds(len(self.configs))
-        return [None] * len(self.configs)
+            seeds = list(spawn_run_seeds(len(self.configs)))
+        return [
+            model_run_seed(config.seeds, config.subset_id, config.run_id) if is_seed(config.seeds) else seed
+            for config, seed in zip(self.configs, seeds)
+        ]
 
     def _simulation_runs(self, seeds: Sequence[Optional[RunSeed]]) -> List[SimulationRun]:
         deepcopy_off, additional_objs = _split_engine_options(self.additional_objs)

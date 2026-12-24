@@ -1,5 +1,5 @@
 import types
-from typing import Collection, Dict, Union
+from typing import Any, Collection, Dict, Union
 
 import pandas as pd  # type: ignore
 
@@ -48,7 +48,8 @@ def easy_run(
     drop_substeps=True,
     exec_mode='local',
     deepcopy_off=False,
-    supress_print=False
+    supress_print=False,
+    seeds: Any = None
 ) -> pd.DataFrame:
     """
     Run cadCAD simulations without headaches.
@@ -57,6 +58,8 @@ def easy_run(
         assign_params - whether to add the parameters as columns, or the names
             of the ones to add
         exec_mode - 'local', 'single' or 'multi'
+        seeds - an integer for getting reproducible random numbers on each run.
+            See `Experiment.append_model`
     """
     if exec_mode not in EXEC_MODES:
         raise ValueError(f"Invalid exec_mode {exec_mode!r}. It must be one of {', '.join(EXEC_MODES)}")
@@ -66,6 +69,7 @@ def easy_run(
         sim_configs=config_sim({'N': N_samples, 'T': range(N_timesteps), 'M': params}),
         initial_state=state_variables,
         partial_state_update_blocks=psubs,
+        seeds=seeds,
     )
     configs = exp.configs
 

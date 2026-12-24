@@ -69,6 +69,10 @@ class Experiment:
 
         Arguments:
             sim_configs - the output of `config_sim`
+            seeds - an integer (or a sequence of them) from which the global
+                `numpy.random` and `random` generators are seeded on each run.
+                The runs get distinct streams, which are the same on every
+                execution mode. Any other value is only stored.
             raw_exogenous_states - State Update Functions that are applied once
                 per timestep
         """

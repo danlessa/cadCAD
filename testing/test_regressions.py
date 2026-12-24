@@ -81,6 +81,27 @@ def test_seeding_numpy_before_a_parallel_execution_is_reproducible():
     assert len(set(results[0])) == 4
 
 
+@pytest.mark.parametrize('suf', [draw_numpy, draw_stdlib])
+def test_model_seed_gives_the_same_streams_in_every_mode(suf):
+    single, multi, other = [
+        trajectories(run([block(x=suf)], {'x': 0.0}, N=3, M={'k': [1, 2]}, mode=mode, seeds=seed))
+        for mode, seed in ((SINGLE, 7), (MULTI, 7), (MULTI, 8))
+    ]
+    assert single == multi
+    assert len(set(single)) == 6
+    assert not set(single) & set(other)
+
+
+def test_model_seed_leaves_the_callers_generators_alone():
+    np.random.seed(1)
+    random.seed(1)
+    expected = (np.random.rand(), random.random())
+    np.random.seed(1)
+    random.seed(1)
+    run([block(x=draw_numpy)], {'x': 0.0}, N=2, mode=SINGLE, seeds=7)
+    assert (np.random.rand(), random.random()) == expected
+
+
 def test_single_mode_without_a_seed_uses_the_global_stream():
     np.random.seed(3)
     expected = list(np.random.rand(3))
