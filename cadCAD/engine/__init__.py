@@ -1,8 +1,10 @@
+import os
 import traceback
 import warnings
 from contextlib import closing
+from pathlib import Path
 from time import time
-from typing import Any, Dict, Generator, List, Optional, Sequence, Tuple
+from typing import Any, Collection, Dict, Generator, List, Optional, Sequence, Tuple, Union
 
 from pandas import DataFrame  # type: ignore
 from tqdm.auto import tqdm  # type: ignore
@@ -10,6 +12,7 @@ from tqdm.auto import tqdm  # type: ignore
 from cadCAD.configuration import Configuration
 from cadCAD.configuration.blocks import compile_blocks, tensor_field
 from cadCAD.engine.execution import FailedRun, RunOutcome, parallelize_simulations, single_proc_exec
+from cadCAD.engine.results import Selection, StoredRecords, Substeps, prepare_directory
 from cadCAD.engine.seeding import RunSeed, is_seed, model_run_seed, spawn_run_seeds
 from cadCAD.engine.simulation import SimulationRun
 from cadCAD.types import SessionDict, State
@@ -52,6 +55,15 @@ class Executor:
         raise_errors - whether an error on a run stops the execution, which is
             the default. Otherwise, the results have the runs that finished,
             and the other ones are on the `failed_runs` attribute.
+        keep_substeps - the substeps to have on the results: 'last' for the
+            final one of each timestep, or a list of numbers. By default, all.
+            The initial state is always kept.
+        keep_variables - the state variables to have on the results. By
+            default, all. Model functions still have access to every variable
+            and to the complete history.
+        output_dir - an empty or new directory, to which each run is written as
+            soon as it finishes. The records are then a `StoredRecords`, that
+            reads one run at a time when iterating over it.
     """
     def __init__(self,
                  exec_context: ExecutionContext,
@@ -59,7 +71,10 @@ class Executor:
                  *,
                  empty_return: bool = False,
                  supress_print: bool = False,
-                 raise_errors: bool = True) -> None:
+                 raise_errors: bool = True,
+                 keep_substeps: Substeps = None,
+                 keep_variables: Optional[Collection[str]] = None,
+                 output_dir: Union[None, str, 'os.PathLike[str]'] = None) -> None:
         self.exec_context = exec_context.name
         self.additional_objs = exec_context.additional_objs
         self.configs = configs
@@ -67,8 +82,11 @@ class Executor:
         self.supress_print = supress_print
         self.raise_errors = raise_errors
         self.failed_runs: List[FailedRun] = []
+        self.selection = Selection(keep_substeps, keep_variables)
+        self.selection.check_variables(config.initial_state for config in configs)
+        self.output_dir = output_dir
 
-    def execute(self) -> Tuple[List[State], List[DataFrame], List[SessionDict]]:
+    def execute(self) -> Tuple[Union[List[State], StoredRecords], List[DataFrame], List[SessionDict]]:
         """
         Returns the records of all runs, and the tensor field and the
         identifiers of each one of the configurations.
@@ -77,16 +95,19 @@ class Executor:
             return [], [], []
 
         mode = self._select_mode()
+        output_dir = None if self.output_dir is None else prepare_directory(self.output_dir)
         execute_runs = single_proc_exec if mode == ExecutionMode.single_mode else parallelize_simulations
 
         if not self.supress_print:
             print_exec_info(self.exec_context, self.configs)
 
         start = time()
-        runs = self._simulation_runs(self._run_seeds(mode))
+        runs = self._simulation_runs(self._run_seeds(mode), output_dir)
         if not self.supress_print:
             print("Execution Method: " + execute_runs.__name__)
-        records = self._collect(execute_runs(runs))
+        records: Union[List[State], StoredRecords] = self._collect(execute_runs(runs))
+        if output_dir is not None:
+            records = StoredRecords(output_dir)
         if not self.supress_print:
             print(f"Total execution time: {time() - start :.2f}s")
 
@@ -130,7 +151,7 @@ class Executor:
             for config, seed in zip(self.configs, seeds)
         ]
 
-    def _simulation_runs(self, seeds: Sequence[Optional[RunSeed]]) -> List[SimulationRun]:
+    def _simulation_runs(self, seeds: Sequence[Optional[RunSeed]], output_dir: Optional[Path]) -> List[SimulationRun]:
         deepcopy_off, additional_objs = _split_engine_options(self.additional_objs)
         progress = tqdm(self.configs, desc="Initializing configurations", disable=self.supress_print)
         return [
@@ -147,9 +168,16 @@ class Executor:
                 seed=seed,
                 deepcopy_off=deepcopy_off,
                 additional_objs=additional_objs,
+                selection=self.selection,
+                output_file=output_dir and output_dir / self._file_name(i, config),
             )
-            for config, seed in zip(progress, seeds)
+            for i, (config, seed) in enumerate(zip(progress, seeds))
         ]
+
+    def _file_name(self, position: int, config: Configuration) -> str:
+        # Starts with the position, so that the files are sorted in the order of the configurations
+        prefix = str(position).zfill(len(str(len(self.configs))))
+        return f"{prefix}_simulation_{config.simulation_id}_subset_{config.subset_id}_run_{config.run_id + 1}.pkl"
 
     def _tensor_fields(self) -> List[DataFrame]:
         # The configurations of a model share their blocks
